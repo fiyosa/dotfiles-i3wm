@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Pemasangan otomatis dotfiles i3wm untuk Debian 13 (trixie).
-# Tanpa Python: tema warna memakai matugen (Rust), bar memakai Eww (Rust) bila diminta.
+# Automated i3wm dotfiles installer for Debian 13 (trixie).
+# No Python: the color theme uses matugen (Rust) and the bar uses Eww (Rust) when requested.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,7 +14,7 @@ WITH_NERDFONTS=0
 DRY_RUN=0
 FAILED_PKGS=()
 
-# Paket dasar. Ubah daftar ini sesuai kebutuhan Anda.
+# Base packages. Edit this list to fit your needs.
 BASE_PKGS=(
   git curl unzip build-essential pkg-config rsync jq
   i3 i3status i3lock rofi picom feh dunst alacritty
@@ -26,7 +26,7 @@ BASE_PKGS=(
   fonts-font-awesome
 )
 
-# Paket tambahan opsional. Hapus tanda komentar pada yang Anda perlukan.
+# Optional extra packages. Uncomment the ones you need.
 EXTRA_PKGS=(
   # fish
   # fastfetch
@@ -35,7 +35,7 @@ EXTRA_PKGS=(
   # redshift
 )
 
-# Dependensi kompilasi Eww, dipasang hanya dengan --with-eww.
+# Build dependencies for Eww, installed only with --with-eww.
 EWW_BUILD_PKGS=(
   libgtk-3-dev libpango1.0-dev libgdk-pixbuf-2.0-dev
   libdbusmenu-gtk3-dev libcairo2-dev libglib2.0-dev
@@ -59,12 +59,12 @@ run() {
 
 usage() {
   cat <<'EOF'
-Pemakaian: ./install.sh [opsi]
-  --with-eww        kompilasi Eww (bar widget, butuh Rust, prosesnya lama)
-  --with-matugen    pasang matugen lewat cargo (tema warna dari wallpaper)
-  --with-nerdfonts  unduh JetBrainsMono Nerd Font
-  --dry-run         tampilkan perintah tanpa menjalankannya
-  -h, --help        tampilkan bantuan
+Usage: ./install.sh [options]
+  --with-eww        build Eww (widget bar, needs Rust, slow build)
+  --with-matugen    install matugen with cargo (color theme from wallpaper)
+  --with-nerdfonts  download JetBrainsMono Nerd Font
+  --dry-run         print commands without running them
+  -h, --help        show this help
 EOF
 }
 
@@ -79,7 +79,7 @@ do
       usage
       exit 0
       ;;
-    *) die "Opsi tidak dikenal: $1" ;;
+    *) die "Unknown option: $1" ;;
   esac
   shift
 done
@@ -87,16 +87,16 @@ done
 preflight() {
   if [ "$(id -u)" -eq 0 ]
   then
-    die "Jangan jalankan sebagai root. Skrip memakai sudo bila perlu."
+    die "Do not run as root. The script uses sudo when needed."
   fi
-  command -v sudo >/dev/null 2>&1 || die "sudo belum terpasang."
+  command -v sudo >/dev/null 2>&1 || die "sudo is not installed."
   if [ -r /etc/os-release ]
   then
     # shellcheck disable=SC1091
     . /etc/os-release
     if [ "${ID:-}" != "debian" ] || [ "${VERSION_ID:-}" != "13" ]
     then
-      warn "Skrip diuji untuk Debian 13. Sistem Anda: ${PRETTY_NAME:-tidak diketahui}"
+      warn "This script is tested on Debian 13. Your system: ${PRETTY_NAME:-unknown}"
     fi
   fi
 }
@@ -108,12 +108,12 @@ install_packages() {
   then
     pkgs+=("${EWW_BUILD_PKGS[@]}")
   fi
-  log "Memperbarui indeks paket"
+  log "Updating package index"
   run sudo apt-get update
-  log "Memasang ${#pkgs[@]} paket"
+  log "Installing ${#pkgs[@]} packages"
   if ! run sudo apt-get install -y "${pkgs[@]}"
   then
-    warn "Pemasangan sekaligus gagal, mencoba satu per satu"
+    warn "Batch install failed, retrying one by one"
     for p in "${pkgs[@]}"
     do
       if ! run sudo apt-get install -y "$p"
@@ -128,10 +128,10 @@ install_nerdfonts() {
   local dir="$HOME/.local/share/fonts/JetBrainsMonoNF"
   if [ -d "$dir" ]
   then
-    log "Nerd Font sudah ada, dilewati"
+    log "Nerd Font already present, skipping"
     return 0
   fi
-  log "Mengunduh JetBrainsMono Nerd Font"
+  log "Downloading JetBrainsMono Nerd Font"
   run mkdir -p "$dir"
   run curl -fL -o /tmp/JetBrainsMono.zip \
     https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip
@@ -150,7 +150,7 @@ ensure_rust() {
     export PATH="$HOME/.cargo/bin:$PATH"
     return 0
   fi
-  log "Memasang Rust lewat rustup"
+  log "Installing Rust with rustup"
   if [ "$DRY_RUN" -eq 1 ]
   then
     echo "+ curl https://sh.rustup.rs | sh -s -- -y --profile minimal"
@@ -162,7 +162,7 @@ ensure_rust() {
 
 build_eww() {
   ensure_rust
-  log "Mengompilasi Eww (lama di CPU dua core)"
+  log "Building Eww (slow on a two-core CPU)"
   run mkdir -p "$BUILD_DIR" "$HOME/.local/bin"
   if [ -d "$BUILD_DIR/eww/.git" ]
   then
@@ -181,11 +181,11 @@ build_eww() {
 
 install_matugen() {
   ensure_rust
-  log "Memasang matugen"
+  log "Installing matugen"
   run cargo install --locked matugen
 }
 
-# Tautkan sumber di repo ke tujuan. Isi lama dipindah ke folder cadangan.
+# Link a repo path to its destination. Existing content moves to the backup folder.
 link() {
   local src="$1"
   local dst="$2"
@@ -199,11 +199,11 @@ link() {
     rel="${dst#"$HOME"/}"
     run mkdir -p "$(dirname "$BACKUP_DIR/$rel")"
     run mv "$dst" "$BACKUP_DIR/$rel"
-    log "Cadangan: $dst"
+    log "Backed up: $dst"
   fi
   run mkdir -p "$(dirname "$dst")"
   run ln -s "$src" "$dst"
-  log "Tautan: $dst -> $src"
+  log "Linked: $dst -> $src"
 }
 
 deploy_configs() {
@@ -216,7 +216,7 @@ deploy_configs() {
       link "$item" "$HOME/.config/$(basename "$item")"
     done
   else
-    warn "Folder config/ tidak ada di repo, penautan konfigurasi dilewati"
+    warn "config/ folder not found in the repo, skipping config linking"
   fi
   if [ -d "$REPO_DIR/bin" ]
   then
@@ -231,11 +231,11 @@ deploy_configs() {
 
 set_defaults() {
   local line='export QT_QPA_PLATFORMTHEME=qt6ct'
-  log "Menjadikan Dolphin pembuka folder bawaan"
+  log "Making Dolphin the default folder opener"
   run xdg-mime default org.kde.dolphin.desktop inode/directory
   if [ "$DRY_RUN" -eq 1 ]
   then
-    echo "+ tambahkan '$line' ke ~/.xprofile"
+    echo "+ add '$line' to ~/.xprofile"
     return 0
   fi
   touch "$HOME/.xprofile"
@@ -246,14 +246,14 @@ set_defaults() {
 }
 
 summary() {
-  log "Selesai"
+  log "Done"
   if [ "${#FAILED_PKGS[@]}" -gt 0 ]
   then
-    warn "Paket gagal terpasang: ${FAILED_PKGS[*]}"
+    warn "Packages that failed to install: ${FAILED_PKGS[*]}"
   fi
-  echo "Cadangan konfigurasi lama: $BACKUP_DIR"
-  echo "Dunst dan xfce4-notifyd bisa bentrok. Pakai satu daemon notifikasi saja."
-  echo "Logout, lalu pilih sesi i3 di layar login."
+  echo "Backup of old configuration: $BACKUP_DIR"
+  echo "Dunst and xfce4-notifyd can conflict. Use only one notification daemon."
+  echo "Log out, then choose the i3 session on the login screen."
 }
 
 main() {

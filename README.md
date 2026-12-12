@@ -1,66 +1,66 @@
 dotfiles-i3wm
 
-Dotfiles i3wm untuk Debian 13 (XFCE sebagai sesi cadangan), dengan pemasangan otomatis dan tanpa Python.
+i3wm dotfiles for Debian 13 (XFCE kept as a fallback session), with automated setup and no Python.
 
-Struktur repo
+Repository layout
 
 ```
 dotfiles-i3wm/
-  install.sh   pemasangan paket dan penautan konfigurasi
-  sync.sh      salin konfigurasi dari mesin ini ke repo
-  config/      isi dari ~/.config (i3, rofi, dunst, picom, alacritty, ...)
-  bin/         skrip yang ditautkan ke ~/.local/bin
+  install.sh   installs packages and links the configuration
+  sync.sh      copies configuration from this machine into the repo
+  config/      contents of ~/.config (i3, rofi, dunst, picom, alacritty, ...)
+  bin/         scripts linked into ~/.local/bin
 ```
 
-Membuat isi repo dari mesin yang sudah berjalan
+Creating the repo content from a running machine
 
 ```
 ./sync.sh
 git add -A
-git commit -m "konfigurasi awal"
+git commit -m "initial configuration"
 git push
 ```
 
-Persiapan sebelum menjalankan install.sh
+Preparation before running install.sh
 
-Debian 13 hasil instalasi baru hanya butuh empat paket agar skrip bisa dijalankan: sudo, git, curl, dan ca-certificates. Vim ikut dipasang untuk mengedit konfigurasi.
+A fresh Debian 13 install needs only four packages for the script to run: sudo, git, curl, and ca-certificates. Vim is installed too, for editing the configuration.
 
-Jika sudo belum ada (terjadi bila kata sandi root diisi saat instalasi Debian), pasang lewat akun root:
+If sudo is missing (this happens when a root password was set during the Debian install), install it from the root account:
 
 ```
 su -
 apt install sudo
-usermod -aG sudo NAMA_PENGGUNA
+usermod -aG sudo YOUR_USERNAME
 exit
 ```
 
-Logout lalu login lagi agar grup sudo aktif. Setelah itu, sebagai pengguna biasa:
+Log out and back in so the sudo group takes effect. Then, as a regular user:
 
 ```
 sudo apt update
 sudo apt install -y git curl ca-certificates vim
 ```
 
-Syarat lain:
-1. Koneksi internet aktif.
-2. Jalankan sebagai pengguna biasa, bukan root. Skrip menolak berjalan sebagai root.
-3. Jika WiFi butuh firmware non-free, pastikan repositori apt memuat main dan non-free-firmware.
-4. Biarkan sesi XFCE terpasang sebagai cadangan bila i3 bermasalah.
+Other requirements:
+1. An active internet connection.
+2. Run as a regular user, not root. The script refuses to run as root.
+3. If your WiFi needs non-free firmware, make sure the apt repositories include main and non-free-firmware.
+4. Keep the XFCE session installed as a fallback in case i3 breaks.
 
-Paket yang dipasang install.sh
+Packages installed by install.sh
 
-| Kelompok | Paket |
+| Group | Packages |
 |---|---|
-| Alat dasar | git, curl, unzip, build-essential, pkg-config, rsync, jq |
-| Desktop i3 | i3, i3status, i3lock, rofi, picom, feh, dunst, alacritty |
-| Utilitas | maim, xclip, xdotool, brightnessctl, x11-utils, playerctl, lm-sensors, imagemagick, xsettingsd, network-manager-gnome, pavucontrol |
-| File manager dan tema Qt | dolphin, kio-extras, ark, kde-cli-tools, qt5ct, qt6ct, xdg-desktop-portal-gtk |
-| Font | fonts-noto-core, fonts-noto-cjk, fonts-noto-color-emoji, fonts-jetbrains-mono, fonts-firacode, fonts-dejavu, fonts-liberation, fonts-font-awesome |
-| Hanya dengan --with-eww | libgtk-3-dev, libpango1.0-dev, libgdk-pixbuf-2.0-dev, libdbusmenu-gtk3-dev, libcairo2-dev, libglib2.0-dev |
+| Base tools | git, curl, unzip, build-essential, pkg-config, rsync, jq |
+| i3 desktop | i3, i3status, i3lock, rofi, picom, feh, dunst, alacritty |
+| Utilities | maim, xclip, xdotool, brightnessctl, x11-utils, playerctl, lm-sensors, imagemagick, xsettingsd, network-manager-gnome, pavucontrol |
+| File manager and Qt theming | dolphin, kio-extras, ark, kde-cli-tools, qt5ct, qt6ct, xdg-desktop-portal-gtk |
+| Fonts | fonts-noto-core, fonts-noto-cjk, fonts-noto-color-emoji, fonts-jetbrains-mono, fonts-firacode, fonts-dejavu, fonts-liberation, fonts-font-awesome |
+| Only with --with-eww | libgtk-3-dev, libpango1.0-dev, libgdk-pixbuf-2.0-dev, libdbusmenu-gtk3-dev, libcairo2-dev, libglib2.0-dev |
 
-Opsi --with-eww dan --with-matugen juga memasang Rust lewat rustup bila cargo belum ada. Ubah daftar paket di BASE_PKGS dan EXTRA_PKGS pada install.sh sesuai kebutuhan.
+The --with-eww and --with-matugen options also install Rust with rustup when cargo is missing. Edit BASE_PKGS and EXTRA_PKGS in install.sh to change the package list.
 
-Memasang di mesin baru
+Installing on a new machine
 
 ```
 git clone https://github.com/fiyosa/dotfiles-i3wm.git ~/dotfiles-i3wm
@@ -69,18 +69,18 @@ cd ~/dotfiles-i3wm
 ./install.sh --with-nerdfonts --with-matugen
 ```
 
-Opsi
+Options
 
 ```
---with-eww        kompilasi Eww (bar widget, prosesnya lama)
---with-matugen    pasang matugen (tema warna dari wallpaper)
---with-nerdfonts  unduh JetBrainsMono Nerd Font
---dry-run         tampilkan perintah tanpa menjalankannya
+--with-eww        build Eww (widget bar, slow build)
+--with-matugen    install matugen (color theme from wallpaper)
+--with-nerdfonts  download JetBrainsMono Nerd Font
+--dry-run         print commands without running them
 ```
 
-Cara kerja
+How it works
 
-1. install.sh memasang paket apt. Jika pemasangan sekaligus gagal, paket dipasang satu per satu dan yang gagal dilaporkan.
-2. Isi config/ ditautkan ke ~/.config. Konfigurasi lama dipindah ke ~/.dotfiles-backup/waktu.
-3. Dolphin dijadikan pembuka folder bawaan dan tema Qt diatur lewat ~/.xprofile.
-4. Skrip aman dijalankan ulang. Tautan yang sudah benar dilewati.
+1. install.sh installs the apt packages. If the batch install fails, packages are installed one by one and the failures are reported.
+2. The contents of config/ are linked into ~/.config. Old configuration moves to ~/.dotfiles-backup/timestamp.
+3. Dolphin becomes the default folder opener and the Qt theme is set through ~/.xprofile.
+4. The script is safe to run again. Links that are already correct are skipped.

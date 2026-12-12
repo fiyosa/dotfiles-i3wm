@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Salin konfigurasi dari mesin ini ke repo (folder config/ dan bin/).
-# Jalankan sebelum git commit. Setelah itu install.sh mengganti folder asli dengan tautan ke repo.
+# Copy configuration from this machine into the repo (config/ and bin/ folders).
+# Run it before git commit. install.sh later replaces the real folders with links to the repo.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Nama folder di ~/.config yang ikut disalin. Ubah sesuai kebutuhan.
+# Folder names under ~/.config to copy. Edit as needed.
 CONFIG_NAMES=(i3 i3status rofi dunst picom alacritty eww polybar qt5ct qt6ct)
 
-# Nama skrip di ~/.local/bin yang ikut disalin.
+# Script names under ~/.local/bin to copy.
 BIN_NAMES=()
 
 EXCLUDES=(--exclude='*.log' --exclude='cache/' --exclude='.git/' --exclude='*.tmp')
@@ -25,7 +25,7 @@ do
   [ -e "$src" ] || continue
   if [ -L "$src" ] && [ "$(readlink -f "$src")" = "$(readlink -f "$dst")" ]
   then
-    log "$name sudah berupa tautan ke repo, dilewati"
+    log "$name is already a link to the repo, skipping"
     continue
   fi
   if [ -d "$src" ]
@@ -35,13 +35,13 @@ do
     then
       rsync -a "${EXCLUDES[@]}" "$src"/ "$dst"/
     else
-      warn "rsync belum terpasang, memakai cp (tanpa pengecualian file log dan cache)"
+      warn "rsync is not installed, using cp (log and cache files are not excluded)"
       cp -a "$src"/. "$dst"/
     fi
   else
     cp -a "$src" "$dst"
   fi
-  log "Disalin: $name"
+  log "Copied: $name"
 done
 
 for name in "${BIN_NAMES[@]}"
@@ -49,12 +49,12 @@ do
   src="$HOME/.local/bin/$name"
   [ -f "$src" ] || continue
   cp -a "$src" "$REPO_DIR/bin/$name"
-  log "Disalin: bin/$name"
+  log "Copied: bin/$name"
 done
 
 if grep -rIlEi 'api[_-]?key|token|secret|password' "$REPO_DIR/config" "$REPO_DIR/bin" 2>/dev/null
 then
-  warn "File di atas memuat kata sensitif. Periksa sebelum git push."
+  warn "The files above contain sensitive words. Review them before git push."
 fi
 
 if [ -d "$REPO_DIR/.git" ]
