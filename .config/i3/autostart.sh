@@ -8,8 +8,10 @@ if [[ -r $HOME/.Xresources ]] && command -v xrdb >/dev/null 2>&1; then
     xrdb -merge "$HOME/.Xresources"
 fi
 
-# 1. Keyboard layout
-setxkbmap -layout "us,ru" -option "grp:win_space_toggle" &
+# 1. Keyboard layout (edit the list/option to match your keyboards)
+if command -v setxkbmap >/dev/null 2>&1; then
+    setxkbmap -layout "us" &
+fi
 
 # 2. Notification daemon
 pgrep -x dunst >/dev/null || dunst &

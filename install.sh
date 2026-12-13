@@ -30,7 +30,8 @@ BASE_PKGS=(
   i3 rofi picom feh dunst alacritty
   maim xclip xdotool dex xss-lock
   brightnessctl pamixer playerctl mpc pulseaudio-utils alsa-utils
-  x11-utils x11-xserver-utils xsettingsd
+  x11-utils x11-xserver-utils x11-xkb-utils xsettingsd
+  psmisc redshift
   imagemagick inotify-tools libnotify-bin zenity librsvg2-common pciutils
   network-manager network-manager-gnome bluez rfkill
   firefox-esr
@@ -52,7 +53,7 @@ BUILD_PKGS=(
   build-essential pkg-config autoconf automake libtool
   rustc cargo libgtk-3-bin
   libgtk-3-dev libpango1.0-dev libgdk-pixbuf-2.0-dev libglib2.0-dev
-  libcairo2-dev libdbusmenu-gtk3-dev
+  libcairo2-dev
   libxcb1-dev libxcb-composite0-dev libxcb-randr0-dev libxcb-xinerama0-dev
   libxcb-image0-dev libxcb-util-dev libxcb-xkb-dev libxcb-xrm-dev libxcb-dpms0-dev
   libxkbcommon-dev libxkbcommon-x11-dev

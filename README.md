@@ -83,8 +83,10 @@ What `install.sh` does:
    fonts, ImageMagick, ...). If a batch install fails, it retries package by
    package and reports the failures at the end.
 2. Installs the vendored matugen binary into `~/.local/bin`.
-3. Builds and installs Eww 0.6.0 and i3lock-color 2.13.c.5. The stock `i3lock`
-   package is removed if present, because `/usr/local/bin/i3lock` takes over.
+3. Builds and installs Eww (from the vendored 0.6.0 release tarball; upstream
+   never bumped the crate version, so `eww --version` prints 0.5.0) and
+   i3lock-color 2.13.c.5. The stock `i3lock` package is removed if present,
+   because `/usr/local/bin/i3lock` takes over.
 4. Installs the Tela icon theme and the fonts from `fonts/`.
 5. Deploys `.config`, `.local`, `.zshrc`, `.Xresources`, `.xprofile` and
    `.xsessionrc`. Replaced files are backed up to `~/.dotfiles-backup/<time>/`.
