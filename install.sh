@@ -1,44 +1,62 @@
 #!/usr/bin/env bash
-# Automated i3wm dotfiles installer for Debian 13 (trixie).
-# No Python: the color theme uses matugen (Rust) and the bar uses Eww (Rust) when requested.
+# Debian 13 ("trixie") installer for this i3wm dotfiles setup.
+#
+# - installs the required apt packages (no third-party repositories)
+# - builds the vendored sources from ./vendor (matugen, Eww, i3lock-color)
+# - installs the vendored fonts and the Tela icon theme
+# - copies .config, .local, .zshrc, .Xresources, .xprofile and .xsessionrc
+# - generates the Material 3 theme from a wallpaper
+#
+# Nothing here uses Python: theming is matugen (Rust) + jq + shell, the bar is
+# Eww (Rust). See README.md for details.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAMP="$(date +%Y%m%d_%H%M%S)"
 BACKUP_DIR="$HOME/.dotfiles-backup/$STAMP"
-BUILD_DIR="$HOME/.cache/dotfiles-build"
+BUILD_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-build"
+VENDOR_DIR="$REPO_DIR/vendor"
 
-WITH_EWW=0
-WITH_MATUGEN=0
-WITH_NERDFONTS=0
+DO_APT=1
+DO_BUILD=1
+DO_SHELL=1
+DO_THEME=1
 DRY_RUN=0
 FAILED_PKGS=()
 
-# Base packages. Edit this list to fit your needs.
+# Packages used at runtime.
 BASE_PKGS=(
-  git curl unzip build-essential pkg-config rsync jq
-  i3 i3status i3lock rofi picom feh dunst alacritty
-  maim xclip xdotool brightnessctl x11-utils playerctl lm-sensors
-  imagemagick xsettingsd network-manager-gnome pavucontrol
-  dolphin kio-extras ark kde-cli-tools qt5ct qt6ct xdg-desktop-portal-gtk
+  git curl rsync jq bc unzip
+  i3 rofi picom feh dunst alacritty
+  maim xclip xdotool dex xss-lock
+  brightnessctl pamixer playerctl mpc pulseaudio-utils alsa-utils
+  x11-utils x11-xserver-utils xsettingsd
+  imagemagick inotify-tools libnotify-bin zenity librsvg2-common pciutils
+  network-manager network-manager-gnome bluez rfkill
+  firefox-esr
+  dolphin kio-extras ark kde-cli-tools qt5ct qt6ct
+  xdg-utils xdg-desktop-portal-gtk qt6-wayland
+  fastfetch lm-sensors libgtk-3-bin
+  zsh
+)
+
+# Fonts available in Debian. The Nerd Fonts are vendored in ./fonts.
+FONT_PKGS=(
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
   fonts-jetbrains-mono fonts-firacode fonts-dejavu fonts-liberation
-  fonts-font-awesome
+  fonts-font-awesome fonts-texgyre
 )
 
-# Optional extra packages. Uncomment the ones you need.
-EXTRA_PKGS=(
-  # fish
-  # fastfetch
-  # cava
-  # pamixer
-  # redshift
-)
-
-# Build dependencies for Eww, installed only with --with-eww.
-EWW_BUILD_PKGS=(
-  libgtk-3-dev libpango1.0-dev libgdk-pixbuf-2.0-dev
-  libdbusmenu-gtk3-dev libcairo2-dev libglib2.0-dev
+# Build dependencies for Eww, i3lock-color and the icon cache.
+BUILD_PKGS=(
+  build-essential pkg-config autoconf automake libtool
+  rustc cargo libgtk-3-bin
+  libgtk-3-dev libpango1.0-dev libgdk-pixbuf-2.0-dev libglib2.0-dev
+  libcairo2-dev libdbusmenu-gtk3-dev
+  libxcb1-dev libxcb-composite0-dev libxcb-randr0-dev libxcb-xinerama0-dev
+  libxcb-image0-dev libxcb-util-dev libxcb-xkb-dev libxcb-xrm-dev libxcb-dpms0-dev
+  libxkbcommon-dev libxkbcommon-x11-dev
+  libpam0g-dev libev-dev libjpeg62-turbo-dev libfontconfig1-dev
 )
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
@@ -49,9 +67,10 @@ die() {
 }
 
 run() {
-  if [ "$DRY_RUN" -eq 1 ]
-  then
-    printf '+ %s\n' "$*"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '+'
+    printf ' %q' "$@"
+    printf '\n'
   else
     "$@"
   fi
@@ -60,219 +79,321 @@ run() {
 usage() {
   cat <<'EOF'
 Usage: ./install.sh [options]
-  --with-eww        build Eww (widget bar, needs Rust, slow build)
-  --with-matugen    install matugen with cargo (color theme from wallpaper)
-  --with-nerdfonts  download JetBrainsMono Nerd Font
-  --dry-run         print commands without running them
-  -h, --help        show this help
+
+  --skip-apt     do not touch apt (packages must be installed already)
+  --skip-build   do not build matugen / Eww / i3lock-color from ./vendor
+  --skip-shell   do not change the login shell to zsh
+  --skip-theme   do not generate the theme at the end (useful on CI)
+  --dry-run      print the commands instead of running them
+  -h, --help     show this help
+
+Run it as your normal user (not root); sudo is used where needed.
 EOF
 }
 
-while [ $# -gt 0 ]
-do
+while (($#)); do
   case "$1" in
-    --with-eww) WITH_EWW=1 ;;
-    --with-matugen) WITH_MATUGEN=1 ;;
-    --with-nerdfonts) WITH_NERDFONTS=1 ;;
+    --skip-apt) DO_APT=0 ;;
+    --skip-build) DO_BUILD=0 ;;
+    --skip-shell) DO_SHELL=0 ;;
+    --skip-theme) DO_THEME=0 ;;
     --dry-run) DRY_RUN=1 ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    *) die "Unknown option: $1" ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown option: $1 (try --help)" ;;
   esac
   shift
 done
 
+# ------------------------------------------------------------------ preflight
 preflight() {
-  if [ "$(id -u)" -eq 0 ]
-  then
-    die "Do not run as root. The script uses sudo when needed."
-  fi
-  command -v sudo >/dev/null 2>&1 || die "sudo is not installed."
-  if [ -r /etc/os-release ]
-  then
+  [ "$(id -u)" -ne 0 ] || die "do not run as root; the script uses sudo itself"
+  command -v sudo >/dev/null 2>&1 || die "sudo is not installed"
+  command -v apt-get >/dev/null 2>&1 || die "this script targets Debian (apt-get missing)"
+  [ -d "$REPO_DIR/.config" ] || die "run the script from the repository root"
+
+  if [ -r /etc/os-release ]; then
     # shellcheck disable=SC1091
     . /etc/os-release
-    if [ "${ID:-}" != "debian" ] || [ "${VERSION_ID:-}" != "13" ]
-    then
-      warn "This script is tested on Debian 13. Your system: ${PRETTY_NAME:-unknown}"
+    if [ "${ID:-}" != "debian" ]; then
+      warn "this script is written for Debian, you are on: ${PRETTY_NAME:-unknown}"
+    elif [ "${VERSION_ID:-}" != "13" ]; then
+      warn "tested on Debian 13 (trixie), you are on: ${PRETTY_NAME:-unknown}"
     fi
+  fi
+
+  if [ "$DO_BUILD" -eq 1 ]; then
+    local archive
+    for archive in matugen-4.2.0-x86_64.tar.gz eww-0.6.0.tar.gz \
+                   i3lock-color-2.13.c.5.tar.gz; do
+      [ -r "$VENDOR_DIR/$archive" ] || die "missing vendored source: vendor/$archive"
+    done
+    [ -r "$VENDOR_DIR/tela-icon-theme.tar.gz" ] ||
+      warn "vendor/tela-icon-theme.tar.gz missing, the icon theme will not be installed"
   fi
 }
 
-install_packages() {
-  local pkgs=("${BASE_PKGS[@]}" "${EXTRA_PKGS[@]}")
-  local p
-  if [ "$WITH_EWW" -eq 1 ]
-  then
-    pkgs+=("${EWW_BUILD_PKGS[@]}")
-  fi
-  log "Updating package index"
+# --------------------------------------------------------------------- apt
+apt_install() {
+  [ "$DO_APT" -eq 1 ] || {
+    warn "skipping apt (--skip-apt)"
+    return 0
+  }
+  local pkgs=("$@") p
+  log "updating the package index"
   run sudo apt-get update
-  log "Installing ${#pkgs[@]} packages"
-  if ! run sudo apt-get install -y "${pkgs[@]}"
-  then
-    warn "Batch install failed, retrying one by one"
-    for p in "${pkgs[@]}"
-    do
-      if ! run sudo apt-get install -y "$p"
-      then
+  log "installing ${#pkgs[@]} packages"
+  if ! run sudo apt-get install -y "${pkgs[@]}"; then
+    warn "batch install failed, retrying one package at a time"
+    for p in "${pkgs[@]}"; do
+      if ! run sudo apt-get install -y "$p"; then
         FAILED_PKGS+=("$p")
       fi
     done
   fi
 }
 
-install_nerdfonts() {
-  local dir="$HOME/.local/share/fonts/JetBrainsMonoNF"
-  if [ -d "$dir" ]
-  then
-    log "Nerd Font already present, skipping"
-    return 0
+install_packages() {
+  local pkgs=("${BASE_PKGS[@]}" "${FONT_PKGS[@]}")
+  if [ "$DO_BUILD" -eq 1 ]; then
+    pkgs+=("${BUILD_PKGS[@]}")
   fi
-  log "Downloading JetBrainsMono Nerd Font"
-  run mkdir -p "$dir"
-  run curl -fL -o /tmp/JetBrainsMono.zip \
-    https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip
-  run unzip -oq /tmp/JetBrainsMono.zip -d "$dir"
-  run rm -f /tmp/JetBrainsMono.zip
-  run fc-cache -f
+  apt_install "${pkgs[@]}"
 }
 
-ensure_rust() {
-  if command -v cargo >/dev/null 2>&1
-  then
-    return 0
-  fi
-  if [ -x "$HOME/.cargo/bin/cargo" ]
-  then
-    export PATH="$HOME/.cargo/bin:$PATH"
-    return 0
-  fi
-  log "Installing Rust with rustup"
-  if [ "$DRY_RUN" -eq 1 ]
-  then
-    echo "+ curl https://sh.rustup.rs | sh -s -- -y --profile minimal"
-    return 0
-  fi
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-  export PATH="$HOME/.cargo/bin:$PATH"
-}
-
-build_eww() {
-  ensure_rust
-  log "Building Eww (slow on a two-core CPU)"
-  run mkdir -p "$BUILD_DIR" "$HOME/.local/bin"
-  if [ -d "$BUILD_DIR/eww/.git" ]
-  then
-    run git -C "$BUILD_DIR/eww" pull --ff-only
-  else
-    run git clone --depth 1 https://github.com/elkowar/eww.git "$BUILD_DIR/eww"
-  fi
-  if [ "$DRY_RUN" -eq 1 ]
-  then
-    echo "+ cargo build --release --no-default-features --features x11"
-    return 0
-  fi
-  (cd "$BUILD_DIR/eww" && cargo build --release --no-default-features --features x11)
-  install -m 755 "$BUILD_DIR/eww/target/release/eww" "$HOME/.local/bin/eww"
+# ------------------------------------------------------------- vendored builds
+extract() {
+  local archive="$1" name="$2"
+  mkdir -p "$BUILD_DIR"
+  rm -rf "$BUILD_DIR/$name"
+  run mkdir -p "$BUILD_DIR/$name"
+  run tar -xzf "$archive" -C "$BUILD_DIR/$name"
 }
 
 install_matugen() {
-  ensure_rust
-  log "Installing matugen"
-  run cargo install --locked matugen
+  log "installing matugen 4.2.0 (vendored binary)"
+  extract "$VENDOR_DIR/matugen-4.2.0-x86_64.tar.gz" matugen
+  run mkdir -p "$HOME/.local/bin"
+  run install -m 755 "$BUILD_DIR/matugen/matugen" "$HOME/.local/bin/matugen"
+  if [ "$DRY_RUN" -eq 0 ]; then
+    "$HOME/.local/bin/matugen" --version | sed 's/^/    /'
+  fi
 }
 
-# Link a repo path to its destination. Existing content moves to the backup folder.
-link() {
-  local src="$1"
-  local dst="$2"
-  local rel
-  if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$(readlink -f "$src")" ]
-  then
+build_eww() {
+  log "building Eww 0.6.0 from vendor/eww-0.6.0.tar.gz"
+  command -v cargo >/dev/null 2>&1 ||
+    { warn "cargo missing, skipping Eww"; return 0; }
+
+  extract "$VENDOR_DIR/eww-0.6.0.tar.gz" eww
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '+ (cd %s && cargo build --locked --release -p eww --no-default-features --features x11)\n' \
+      "$BUILD_DIR/eww/eww-0.6.0"
+    printf '+ install -m 755 %s/target/release/eww %s/.local/bin/eww\n' \
+      "$BUILD_DIR/eww/eww-0.6.0" "$HOME"
     return 0
   fi
-  if [ -e "$dst" ] || [ -L "$dst" ]
-  then
-    rel="${dst#"$HOME"/}"
-    run mkdir -p "$(dirname "$BACKUP_DIR/$rel")"
-    run mv "$dst" "$BACKUP_DIR/$rel"
-    log "Backed up: $dst"
-  fi
-  run mkdir -p "$(dirname "$dst")"
-  run ln -s "$src" "$dst"
-  log "Linked: $dst -> $src"
+
+  (
+    cd "$BUILD_DIR/eww/eww-0.6.0"
+    cargo build --locked --release -p eww --no-default-features --features x11
+  )
+  mkdir -p "$HOME/.local/bin"
+  install -m 755 "$BUILD_DIR/eww/eww-0.6.0/target/release/eww" "$HOME/.local/bin/eww"
+  "$HOME/.local/bin/eww" --version | sed 's/^/    /'
 }
 
-deploy_configs() {
-  local item
-  if [ -d "$REPO_DIR/config" ]
-  then
-    for item in "$REPO_DIR"/config/*
-    do
-      [ -e "$item" ] || continue
-      link "$item" "$HOME/.config/$(basename "$item")"
-    done
-  else
-    warn "config/ folder not found in the repo, skipping config linking"
+build_i3lock_color() {
+  log "building i3lock-color 2.13.c.5 from vendor/i3lock-color-2.13.c.5.tar.gz"
+  if [ "$DO_APT" -eq 1 ] && dpkg -s i3lock >/dev/null 2>&1; then
+    log "removing the stock i3lock package (i3lock-color takes its place)"
+    run sudo apt-get remove -y i3lock
   fi
-  if [ -d "$REPO_DIR/bin" ]
-  then
-    for item in "$REPO_DIR"/bin/*
-    do
-      [ -f "$item" ] || continue
-      run chmod +x "$item"
-      link "$item" "$HOME/.local/bin/$(basename "$item")"
-    done
+
+  extract "$VENDOR_DIR/i3lock-color-2.13.c.5.tar.gz" i3lock-color
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '+ (cd %s && autoreconf -fiv && ./configure --prefix=/usr/local --sysconfdir=/etc && make -j%s)\n' \
+      "$BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5" "$(nproc)"
+    printf '+ sudo make -C %s install\n' "$BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5"
+    return 0
+  fi
+
+  (
+    cd "$BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5"
+    autoreconf -fiv
+    ./configure --prefix=/usr/local --sysconfdir=/etc
+    make -j"$(nproc)"
+    sudo make install
+  )
+  hash -r
+  [ "$(command -v i3lock)" = "/usr/local/bin/i3lock" ] ||
+    warn "another i3lock shadows /usr/local/bin/i3lock (check \$PATH)"
+}
+
+# --------------------------------------------------------------- icons/fonts
+install_tela() {
+  local tarball="$VENDOR_DIR/tela-icon-theme.tar.gz"
+  [ -r "$tarball" ] || {
+    warn "Tela icon theme tarball missing, skipping"
+    return 0
+  }
+  log "installing the Tela icon theme (standard, light and dark variants)"
+  extract "$tarball" tela
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '+ (cd %s && ./install.sh)\n' "$BUILD_DIR/tela/Tela-icon-theme-master"
+    return 0
+  fi
+  (
+    cd "$BUILD_DIR/tela/Tela-icon-theme-master"
+    ./install.sh
+  )
+}
+
+install_vendored_fonts() {
+  local src="$REPO_DIR/fonts"
+  [ -d "$src" ] || return 0
+  log "installing the vendored fonts"
+  run mkdir -p "$HOME/.local/share/fonts"
+  run rsync -a "$src"/ "$HOME/.local/share/fonts"/
+  run fc-cache -f
+}
+
+# ------------------------------------------------------------------ dotfiles
+deploy_tree() {
+  local src="$1" dst="$2" rel
+  [ -d "$src" ] || return 0
+  rel="${dst#"$HOME"/}"
+  log "deploying $rel"
+  run mkdir -p "$dst"
+  run rsync -a --backup --backup-dir="$BACKUP_DIR/$rel" \
+    --exclude '*.log' --exclude '*.tmp' --exclude '__pycache__' \
+    --exclude 'current-rofi.jpg' --exclude 'current_wallpaper' \
+    --exclude 'last-session' \
+    "$src"/ "$dst"/
+}
+
+deploy_file() {
+  local src="$1" dst="$2"
+  [ -e "$src" ] || return 0
+  if [ -e "$dst" ] && ! cmp -s "$src" "$dst"; then
+    run mkdir -p "$BACKUP_DIR"
+    run cp -a "$dst" "$BACKUP_DIR/$(basename "$dst")"
+  fi
+  run install -m 644 "$src" "$dst"
+}
+
+deploy_dotfiles() {
+  log "backing up changed files to $BACKUP_DIR"
+  deploy_tree "$REPO_DIR/.config" "$HOME/.config"
+  deploy_tree "$REPO_DIR/.local/share" "$HOME/.local/share"
+  deploy_tree "$REPO_DIR/.local/bin" "$HOME/.local/bin"
+
+  deploy_file "$REPO_DIR/.zshrc" "$HOME/.zshrc"
+  deploy_file "$REPO_DIR/.Xresources" "$HOME/.Xresources"
+  deploy_file "$REPO_DIR/.xprofile" "$HOME/.xprofile"
+  deploy_file "$REPO_DIR/.xsessionrc" "$HOME/.xsessionrc"
+
+  if [ "$DRY_RUN" -eq 0 ]; then
+    mkdir -p "$HOME/.local/bin" "$HOME/Pictures"
+    chmod 755 "$HOME/.local/bin"/* 2>/dev/null || true
+    find "$HOME/.config/i3" "$HOME/.config/Scripts" \
+         "$HOME/.config/eww/scripts" "$HOME/.config/m3-colors" \
+         -type f -name '*.sh' -exec chmod 755 {} + 2>/dev/null || true
+    chmod 755 "$HOME/.config/m3-colors/m3wal-post.sh" 2>/dev/null || true
   fi
 }
 
+deploy_wallpapers() {
+  [ -d "$REPO_DIR/Wallpapers" ] || return 0
+  log "copying wallpapers to ~/Pictures/Wallpapers"
+  run mkdir -p "$HOME/Pictures/Wallpapers"
+  run rsync -a --exclude '*.tmp' "$REPO_DIR/Wallpapers"/ "$HOME/Pictures/Wallpapers"/
+}
+
+# ------------------------------------------------------------------- defaults
 set_defaults() {
-  local line='export QT_QPA_PLATFORMTHEME=qt6ct'
-  log "Making Dolphin the default folder opener"
+  log "setting Dolphin as the default file manager"
   run xdg-mime default org.kde.dolphin.desktop inode/directory
-  if [ "$DRY_RUN" -eq 1 ]
-  then
-    echo "+ add '$line' to ~/.xprofile"
-    return 0
+
+  if command -v xdg-settings >/dev/null 2>&1; then
+    run xdg-settings set default-web-browser firefox-esr.desktop || true
   fi
-  touch "$HOME/.xprofile"
-  if ! grep -qxF "$line" "$HOME/.xprofile"
-  then
-    echo "$line" >> "$HOME/.xprofile"
+  if command -v xdg-mime >/dev/null 2>&1; then
+    run xdg-mime default firefox-esr.desktop x-scheme-handler/http || true
+    run xdg-mime default firefox-esr.desktop x-scheme-handler/https || true
   fi
 }
 
-summary() {
-  log "Done"
-  if [ "${#FAILED_PKGS[@]}" -gt 0 ]
-  then
-    warn "Packages that failed to install: ${FAILED_PKGS[*]}"
+set_shell() {
+  [ "$DO_SHELL" -eq 1 ] || return 0
+  command -v zsh >/dev/null 2>&1 || {
+    warn "zsh is not installed, keeping the current shell"
+    return 0
+  }
+  local zsh_path current
+  zsh_path="$(command -v zsh)"
+  current="$(getent passwd "$(id -un)" | cut -d: -f7)"
+  if [ "$current" = "$zsh_path" ]; then
+    log "login shell is already zsh"
+    return 0
   fi
-  echo "Backup of old configuration: $BACKUP_DIR"
-  echo "Dunst and xfce4-notifyd can conflict. Use only one notification daemon."
-  echo "Log out, then choose the i3 session on the login screen."
+  log "changing the login shell to $zsh_path"
+  run sudo chsh -s "$zsh_path" "$(id -un)"
+}
+
+# ---------------------------------------------------------------------- theme
+init_theme() {
+  [ "$DO_THEME" -eq 1 ] || return 0
+  local m3wal="$HOME/.local/bin/m3wal" wallpaper
+  [ -x "$m3wal" ] || {
+    warn "m3wal not found, skipping the initial theme"
+    return 0
+  }
+  wallpaper="$(find "$HOME/Pictures/Wallpapers" -maxdepth 1 -type f \
+    \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) 2>/dev/null | sort | head -n 1)"
+  if [ -z "$wallpaper" ]; then
+    warn "no wallpaper found, run: m3wal ~/Pictures/Wallpapers/<file>"
+    return 0
+  fi
+  log "generating the Material 3 theme from $(basename "$wallpaper")"
+  run "$m3wal" "$wallpaper"
+}
+
+# -------------------------------------------------------------------- summary
+summary() {
+  log "done"
+  if ((${#FAILED_PKGS[@]})); then
+    warn "packages that failed to install: ${FAILED_PKGS[*]}"
+  fi
+  cat <<EOF
+
+Backup of replaced files : $BACKUP_DIR
+Theme configuration      : ~/.config/m3-colors/m3-colors.conf
+Change wallpaper         : m3wal ~/Pictures/Wallpapers/<image>
+
+Log out and pick the "i3" session on the lightdm screen. The XFCE session
+stays installed and keeps working, in case you want to go back.
+EOF
+  if ! pgrep -x dunst >/dev/null 2>&1; then
+    echo "Note: dunst and xfce4-notifyd both provide notifications. When you log"
+    echo "into XFCE, xfce4-notifyd may win; i3 autostarts dunst for its session."
+  fi
 }
 
 main() {
   preflight
   install_packages
-  if [ "$WITH_NERDFONTS" -eq 1 ]
-  then
-    install_nerdfonts
-  fi
-  if [ "$WITH_EWW" -eq 1 ]
-  then
+  if [ "$DO_BUILD" -eq 1 ]; then
+    install_matugen
+    build_i3lock_color
     build_eww
   fi
-  if [ "$WITH_MATUGEN" -eq 1 ]
-  then
-    install_matugen
-  fi
-  deploy_configs
+  install_tela
+  install_vendored_fonts
+  deploy_dotfiles
+  deploy_wallpapers
   set_defaults
+  set_shell
+  init_theme
   summary
 }
 

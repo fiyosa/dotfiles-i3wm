@@ -1,0 +1,13 @@
+# ~/.xprofile — sourced by display managers for graphical sessions.
+# Keep this POSIX shell compatible: i3 and XFCE both read it.
+
+# User binaries (m3wal, eww, lock, ...) must win over /usr/bin.
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) PATH="$HOME/.local/bin:$PATH" ;;
+esac
+export PATH
+
+# Qt platform theme. Debian 13 ships Qt 6 applications (Dolphin, Ark, ...),
+# so qt6ct is the default here. Use qt5ct for Qt 5 applications instead.
+export QT_QPA_PLATFORMTHEME=qt6ct

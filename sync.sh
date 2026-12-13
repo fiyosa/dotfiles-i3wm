@@ -1,60 +1,107 @@
 #!/usr/bin/env bash
-# Copy configuration from this machine into the repo (config/ and bin/ folders).
-# Run it before git commit. install.sh later replaces the real folders with links to the repo.
+# Copy the live configuration from this machine back into the repository.
+# Run this before committing changes you made in ~/.config or ~/.local.
+#
+# install.sh deploys in the other direction; both scripts use the same
+# directory layout, so a sync followed by a deploy is a no-op.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Folder names under ~/.config to copy. Edit as needed.
-CONFIG_NAMES=(i3 i3status rofi dunst picom alacritty eww polybar qt5ct qt6ct)
+# Directories under ~/.config that belong to this setup.
+CONFIG_NAMES=(
+  alacritty
+  dunst
+  eww
+  fastfetch
+  i3
+  kdeglobals
+  m3-colors
+  picom
+  rofi
+  Scripts
+  xsettingsd
+  qt5ct
+  qt6ct
+)
 
-# Script names under ~/.local/bin to copy.
-BIN_NAMES=()
+# Files under ~/.local/bin that belong to this setup.
+BIN_NAMES=(lock m3wal)
 
-EXCLUDES=(--exclude='*.log' --exclude='cache/' --exclude='.git/' --exclude='*.tmp')
+# Excluded from every copy: caches, logs, generated wallpapers and the
+# theme palettes that m3wal writes at runtime.
+EXCLUDES=(
+  --exclude='*.log'
+  --exclude='*.tmp'
+  --exclude='cache/'
+  --exclude='.git/'
+  --exclude='current_wallpaper'
+  --exclude='current-rofi.jpg'
+  --exclude='last-session'
+  --exclude='style-colors.conf'
+  --exclude='colors.scss'
+)
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
 
-mkdir -p "$REPO_DIR/config" "$REPO_DIR/bin"
+copy_tree() {
+  local src="$1" dst="$2" rel="${3:-$1}"
+  if [ -L "$src" ] && [ "$(readlink -f "$src")" = "$(readlink -f "$dst")" ]
+  then
+    log "$rel already points at the repo, skipping"
+    return 0
+  fi
+  [ -e "$src" ] || return 0
+  mkdir -p "$dst"
+  if command -v rsync >/dev/null 2>&1
+  then
+    rsync -a "${EXCLUDES[@]}" "$src"/ "$dst"/
+  else
+    warn "rsync is missing, using cp (excludes do not apply)"
+    cp -a "$src"/. "$dst"/
+  fi
+  log "synced $rel"
+}
 
 for name in "${CONFIG_NAMES[@]}"
 do
   src="$HOME/.config/$name"
-  dst="$REPO_DIR/config/$name"
+  dst="$REPO_DIR/.config/$name"
   [ -e "$src" ] || continue
-  if [ -L "$src" ] && [ "$(readlink -f "$src")" = "$(readlink -f "$dst")" ]
-  then
-    log "$name is already a link to the repo, skipping"
+  if [ -f "$src" ]; then
+    cp -a "$src" "$dst"
+    log "synced ~/.config/$name"
     continue
   fi
-  if [ -d "$src" ]
-  then
-    mkdir -p "$dst"
-    if command -v rsync >/dev/null 2>&1
-    then
-      rsync -a "${EXCLUDES[@]}" "$src"/ "$dst"/
-    else
-      warn "rsync is not installed, using cp (log and cache files are not excluded)"
-      cp -a "$src"/. "$dst"/
-    fi
-  else
-    cp -a "$src" "$dst"
-  fi
-  log "Copied: $name"
+  copy_tree "$src" "$dst" "~/.config/$name"
 done
 
 for name in "${BIN_NAMES[@]}"
 do
-  src="$HOME/.local/bin/$name"
-  [ -f "$src" ] || continue
-  cp -a "$src" "$REPO_DIR/bin/$name"
-  log "Copied: bin/$name"
+  [ -f "$HOME/.local/bin/$name" ] || continue
+  cp -a "$HOME/.local/bin/$name" "$REPO_DIR/.local/bin/$name"
+  log "synced ~/.local/bin/$name"
 done
 
-if grep -rIlEi 'api[_-]?key|token|secret|password' "$REPO_DIR/config" "$REPO_DIR/bin" 2>/dev/null
+# GTK theme assets are small (CSS + SVG), so keep them in the repo.
+copy_tree "$HOME/.local/share/themes/FlatColor" \
+          "$REPO_DIR/.local/share/themes/FlatColor" \
+          "~/.local/share/themes/FlatColor"
+
+# Top-level shell configuration.
+for name in .zshrc .Xresources .xprofile .xsessionrc
+do
+  [ -f "$HOME/$name" ] || continue
+  cp -a "$HOME/$name" "$REPO_DIR/$name"
+  log "synced ~/$name"
+done
+
+# Do not publish anything that looks like a credential.
+if grep -rIlEi 'api[_-]?key|token|secret|password' \
+     "$REPO_DIR/.config" "$REPO_DIR/.local" 2>/dev/null
 then
-  warn "The files above contain sensitive words. Review them before git push."
+  warn "the files above contain sensitive words, review them before pushing"
 fi
 
 if [ -d "$REPO_DIR/.git" ]

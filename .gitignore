@@ -1,0 +1,8 @@
+# Generated at runtime by m3wal / eww / i3
+.config/m3-colors/current_wallpaper
+.config/m3-colors/current-rofi.jpg
+.config/m3-colors/last-session
+.config/eww/eww.pid
+*.log
+*.tmp
+__pycache__/

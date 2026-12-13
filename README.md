@@ -1,86 +1,269 @@
-dotfiles-i3wm
+# i3wm dotfiles for Debian 13
 
-i3wm dotfiles for Debian 13 (XFCE kept as a fallback session), with automated setup and no Python.
+An i3wm desktop for Debian 13 ("trixie") that borrows the look of
+[MDiaznf23/simple-autoricing-i3wm-dotfiles](https://github.com/MDiaznf23/simple-autoricing-i3wm-dotfiles),
+adapted for Debian and rewritten so that **no part of the setup uses Python**.
 
-Repository layout
-
-```
-dotfiles-i3wm/
-  install.sh   installs packages and links the configuration
-  sync.sh      copies configuration from this machine into the repo
-  config/      contents of ~/.config (i3, rofi, dunst, picom, alacritty, ...)
-  bin/         scripts linked into ~/.local/bin
-```
-
-Creating the repo content from a running machine
+The XFCE session from the Debian XFCE live ISO stays installed: i3 is added as a
+second session, so you can always fall back to XFCE if something breaks.
 
 ```
-./sync.sh
-git add -A
-git commit -m "initial configuration"
-git push
+.
+├── .config/          ~/.config contents (i3, eww, rofi, dunst, picom, ...)
+├── .local/           ~/.local/bin (m3wal, lock) and the FlatColor GTK theme
+├── .Xresources       base Xft/font resources
+├── .xprofile         PATH + Qt platform theme (display-manager sessions)
+├── .xsessionrc       same variables for Debian's /etc/X11/Xsession
+├── .zshrc            dependency-free zsh configuration
+├── fonts/            vendored Nerd Fonts and UI fonts
+├── Wallpapers/       wallpapers copied to ~/Pictures/Wallpapers
+├── vendor/           source tarballs used for offline-ish builds
+├── install.sh        install everything on a fresh Debian 13
+└── sync.sh           copy the live configuration back into this repository
 ```
 
-Preparation before running install.sh
+## Stack
 
-A fresh Debian 13 install needs only four packages for the script to run: sudo, git, curl, and ca-certificates. Vim is installed too, for editing the configuration.
+| Piece | What it is |
+| --- | --- |
+| Window manager | i3 |
+| Bar, dock, panels | Eww (Rust, built from `vendor/`) |
+| Launcher / menus | rofi |
+| Compositor | picom |
+| Notifications | dunst (colors generated from the wallpaper) |
+| Terminal | alacritty |
+| Wallpaper | feh |
+| Color engine | matugen 4.2.0 (Rust) driven by `m3wal` (bash + jq + awk) |
+| GTK | FlatColor theme, recolored per wallpaper |
+| Icons | Tela (standard, light, dark) |
+| Qt | qt5ct / qt6ct with generated `style-colors.conf` palettes |
+| Shell | zsh |
+| Lock screen | i3lock-color (built from `vendor/`, installed to `/usr/local/bin`) |
+| Browser | Debian `firefox-esr` (no third-party repository) |
 
-If sudo is missing (this happens when a root password was set during the Debian install), install it from the root account:
+**No Python:** there is no `python*` package in the install list, no pip/pipx,
+no `m3wal` from PyPI, and no `.py` file in `.config` or `.local`. The original
+Python helpers were replaced by bash/jq/awk (`m3wal`) and by reading `/proc`,
+`pactl -f json`, `nmcli`, `playerctl`, `inotifywait` and ImageMagick directly.
+Debian itself still ships `python3` for system tools; this repository never
+calls it.
 
-```
+## Requirements
+
+- Debian 13 with the XFCE live ISO installation (lightdm + XFCE).
+- An internet connection (apt packages and the Rust crates for Eww).
+- `sudo` and a regular user account — do not run `install.sh` as root.
+- XFCE kept installed as a fallback session.
+
+If `sudo` is missing (this happens when the installer asked for a root
+password), add it once from the root account:
+
+```sh
 su -
 apt install sudo
 usermod -aG sudo YOUR_USERNAME
 exit
 ```
 
-Log out and back in so the sudo group takes effect. Then, as a regular user:
+Log out and back in so the new group applies.
 
-```
-sudo apt update
-sudo apt install -y git curl ca-certificates vim
-```
+## Install
 
-Other requirements:
-1. An active internet connection.
-2. Run as a regular user, not root. The script refuses to run as root.
-3. If your WiFi needs non-free firmware, make sure the apt repositories include main and non-free-firmware.
-4. Keep the XFCE session installed as a fallback in case i3 breaks.
-
-Packages installed by install.sh
-
-| Group | Packages |
-|---|---|
-| Base tools | git, curl, unzip, build-essential, pkg-config, rsync, jq |
-| i3 desktop | i3, i3status, i3lock, rofi, picom, feh, dunst, alacritty |
-| Utilities | maim, xclip, xdotool, brightnessctl, x11-utils, playerctl, lm-sensors, imagemagick, xsettingsd, network-manager-gnome, pavucontrol |
-| File manager and Qt theming | dolphin, kio-extras, ark, kde-cli-tools, qt5ct, qt6ct, xdg-desktop-portal-gtk |
-| Fonts | fonts-noto-core, fonts-noto-cjk, fonts-noto-color-emoji, fonts-jetbrains-mono, fonts-firacode, fonts-dejavu, fonts-liberation, fonts-font-awesome |
-| Only with --with-eww | libgtk-3-dev, libpango1.0-dev, libgdk-pixbuf-2.0-dev, libdbusmenu-gtk3-dev, libcairo2-dev, libglib2.0-dev |
-
-The --with-eww and --with-matugen options also install Rust with rustup when cargo is missing. Edit BASE_PKGS and EXTRA_PKGS in install.sh to change the package list.
-
-Installing on a new machine
-
-```
+```sh
 git clone https://github.com/fiyosa/dotfiles-i3wm.git ~/dotfiles-i3wm
 cd ~/dotfiles-i3wm
-./install.sh --dry-run
-./install.sh --with-nerdfonts --with-matugen
+
+./install.sh --dry-run     # optional: print every command
+./install.sh
 ```
 
-Options
+What `install.sh` does:
+
+1. Installs the apt packages (browser, i3, Eww build dependencies, Qt tools,
+   fonts, ImageMagick, ...). If a batch install fails, it retries package by
+   package and reports the failures at the end.
+2. Installs the vendored matugen binary into `~/.local/bin`.
+3. Builds and installs Eww 0.6.0 and i3lock-color 2.13.c.5. The stock `i3lock`
+   package is removed if present, because `/usr/local/bin/i3lock` takes over.
+4. Installs the Tela icon theme and the fonts from `fonts/`.
+5. Deploys `.config`, `.local`, `.zshrc`, `.Xresources`, `.xprofile` and
+   `.xsessionrc`. Replaced files are backed up to `~/.dotfiles-backup/<time>/`.
+6. Copies `Wallpapers/` to `~/Pictures/Wallpapers`, sets Dolphin and Firefox as
+   defaults, and changes the login shell to zsh.
+7. Generates the first Material 3 theme from a wallpaper with `m3wal`.
+
+Then log out and pick the **i3** session on the lightdm screen. The XFCE
+session is still there.
+
+### Options
 
 ```
---with-eww        build Eww (widget bar, slow build)
---with-matugen    install matugen (color theme from wallpaper)
---with-nerdfonts  download JetBrainsMono Nerd Font
---dry-run         print commands without running them
+--skip-apt     do not install apt packages
+--skip-build   do not build matugen / Eww / i3lock-color
+--skip-shell   do not run chsh
+--skip-theme   do not generate the initial theme
+--dry-run      print commands instead of running them
+-h, --help     show the help
 ```
 
-How it works
+## Wallpaper theming
 
-1. install.sh installs the apt packages. If the batch install fails, packages are installed one by one and the failures are reported.
-2. The contents of config/ are linked into ~/.config. Old configuration moves to ~/.dotfiles-backup/timestamp.
-3. Dolphin becomes the default folder opener and the Qt theme is set through ~/.xprofile.
-4. The script is safe to run again. Links that are already correct are skipped.
+Change the wallpaper and recolor the whole desktop:
+
+```sh
+m3wal ~/Pictures/Wallpapers/forest.jpg
+```
+
+`m3wal` is a bash script in `~/.local/bin`. It
+
+1. picks dark/light mode automatically from the image brightness (or from
+   `~/.config/m3-colors/m3-colors.conf`),
+2. asks matugen for a Material 3 palette,
+3. builds the 49 color roles plus terminal colors, `rgb`/`hypr` variants and a
+   few compatibility keys (`m3background`, `m3onBackground`, `source_color`,
+   `wallpaper_path`, `mode`),
+4. renders every `*.template` in `~/.config/m3-colors/templates` into
+   `~/.cache/m3-colors`,
+5. copies the results to their destinations from `~/.config/m3-colors/deploy.json`,
+6. runs the hooks and `m3wal-post.sh` (eww, alacritty, GTK theme, icons,
+   xsettingsd, dunst, rofi background, Dolphin restart).
+
+Configuration lives in `~/.config/m3-colors/m3-colors.conf`:
+
+| Key | Meaning |
+| --- | --- |
+| `mode` | `auto`, `dark` or `light` |
+| `variant` | matugen scheme: `fidelity`, `content`, `vibrant`, `expressive`, `neutral`, `monochrome`, `rainbow`, `tonal-spot`, `fruit-salad`, `smart`, or `auto` |
+| `brightness_threshold` | 0–255; images at or below it use dark mode |
+| `templates_dir` | template directory (relative to `~/.config/m3-colors`) |
+| `cache_dir` | rendered output directory |
+| `set_wallpaper` | run `feh --bg-fill` |
+| `apply_xresources` | merge the generated Xresources |
+| `create_symlink` | update `current_wallpaper` |
+| `run_post_script` | run `m3wal-post.sh` |
+| `Hook.Scripts.scripts` | comma-separated hooks |
+
+Useful flags: `--mode dark|light`, `--variant NAME`, `--config FILE`.
+The wallpaper selector in the bar (or `$mod+Shift+b`) runs the same command.
+
+### Qt applications
+
+Debian installs Qt 6 applications (Dolphin, Ark, ...), so `.xprofile` and
+`.xsessionrc` export:
+
+```sh
+QT_QPA_PLATFORMTHEME=qt6ct
+```
+
+Qt 6.8 accepts only one platform-theme name, so if you mostly use Qt 5
+applications, change that line to `qt5ct` (both `qt5ct` and `qt6ct` are
+installed and both palettes are generated). The base configurations are
+`.config/qt5ct/qt5ct.conf` and `.config/qt6ct/qt6ct.conf`; the palettes are
+written to `style-colors.conf` next to them by `m3wal`.
+
+## Key bindings
+
+`$mod` is the Super/Windows key. Press `$mod+Shift+h` for a generated list.
+
+| Binding | Action |
+| --- | --- |
+| `$mod+Return` | alacritty |
+| `$mod+d` | rofi launcher |
+| `$mod+b` | firefox-esr |
+| `$mod+Shift+f` | Dolphin |
+| `$mod+Shift+e` | power menu |
+| `$mod+Shift+b` | wallpaper selector |
+| `$mod+l` | lock screen |
+| `$mod+Shift+h` | keybinding help |
+| `Print` | screenshot (full) |
+| `$mod+Shift+s` | screenshot (area) |
+| `$mod+Shift+p` | screenshot (area to clipboard) |
+| `$mod+1..0` | switch workspace |
+| `$mod+Shift+1..0` | move window to workspace |
+| `Ctrl+$mod+Left/Right` | previous/next workspace, looping |
+| `$mod+r` | resize mode (`Escape` leaves it) |
+| `$mod+Shift+c` | reload i3 |
+| `$mod+Shift+r` | restart i3 |
+| `$mod+f` | fullscreen |
+
+Workspace names and dock behavior are configured in
+`~/.config/i3/config-dotfiles` (`MAX_WORKSPACES`, `ICON_THEME`, `DOCK_ENABLED`,
+`MAX_DOCK_APPS`). Dock entries are desktop-file IDs in
+`~/.config/eww/apps.json` (Alacritty, Dolphin, Firefox ESR by default).
+
+## Syncing changes back
+
+Edit files in `~/.config` as usual, then copy them into the repository:
+
+```sh
+cd ~/dotfiles-i3wm
+./sync.sh
+git add -A
+git commit -m "describe the change"
+```
+
+`sync.sh` skips generated files (`current_wallpaper`, `current-rofi.jpg`,
+`last-session`, `style-colors.conf`, `colors.scss`) and warns if a file looks
+like it contains a credential.
+
+## Troubleshooting
+
+**The i3 session does not appear on the login screen.**
+Check that `i3` is installed (`dpkg -l i3`) and that
+`/usr/share/xsessions/i3.desktop` exists. Log out completely; lightdm only
+re-reads sessions at startup.
+
+**The bar/dock is missing.**
+Eww is built from source. Check the build:
+
+```sh
+~/.local/bin/eww --version
+eww daemon && eww open bar
+eww logs
+```
+
+If `eww` is missing, rerun `./install.sh --skip-apt` (it needs `cargo`;
+Debian's `rustc` 1.85 is enough).
+
+**Colors look wrong or files are missing.**
+Run `m3wal ~/Pictures/Wallpapers/<image>` in a terminal and read the warnings.
+`matugen`, `jq` and ImageMagick (`magick`) must be in `$PATH`. The generated
+files are in `~/.cache/m3-colors`.
+
+**Qt applications are unthemed.**
+Make sure `QT_QPA_PLATFORMTHEME` is set in a graphical session
+(`echo $QT_QPA_PLATFORMTHEME`), then log out and back in. Qt 6.8 supports only
+one value; use `qt6ct` for Dolphin or `qt5ct` for Qt 5 applications.
+
+**Icons are missing after changing the theme.**
+Install Tela (rerun `./install.sh --skip-apt --skip-theme`) or refresh the
+cache with `gtk-update-icon-cache -f -t ~/.local/share/icons/Tela`.
+
+**Two notification daemons.**
+XFCE starts `xfce4-notifyd`; i3 starts `dunst`. They are separate sessions, so
+only one runs at a time. If you see duplicates, check `pgrep -a notifyd` and
+`pgrep -a dunst`.
+
+**The lock screen fails or shows a blank screen.**
+Use `/usr/local/bin/i3lock` (i3lock-color). `install.sh` builds it and removes
+the Debian `i3lock` package; `~/.local/bin/lock` passes the blur/clock flags.
+The PAM file is installed as `/etc/pam.d/i3lock`.
+
+**Brightness keys do nothing.**
+`brightnessctl` needs a local seat (logind). Test it directly:
+`brightnessctl max`, `brightnessctl set 50%`.
+
+**Weather shows the wrong city.**
+Edit `CITY_NAME`, `LATITUDE` and `LONGITUDE` in
+`~/.config/eww/scripts/weather.sh` (Open-Meteo, no API key).
+
+**I want to go back to XFCE.**
+Pick the XFCE session on the lightdm screen. Nothing in this setup removes it.
+
+## Credits
+
+The visual design, Eww widgets, rofi menus and wallpapers come from
+[MDiaznf23/simple-autoricing-i3wm-dotfiles](https://github.com/MDiaznf23/simple-autoricing-i3wm-dotfiles).
+This repository ports the setup to Debian 13, vendors the required assets,
+replaces the CachyOS branding with neutral Debian artwork, and rewrites the
+Python theming pipeline with matugen + `m3wal`.

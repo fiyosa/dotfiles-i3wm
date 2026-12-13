@@ -1,0 +1,9 @@
+! Base X resources (font rendering). m3wal merges the generated colors on
+! top of this file with `xrdb -merge ~/.cache/m3-colors/colors.Xresources`.
+Xft.dpi: 96
+Xft.antialias: true
+Xft.hinting: true
+Xft.hintstyle: hintslight
+Xft.lcdfilter: lcddefault
+Xft.rgba: rgb
+Xft.autohint: false

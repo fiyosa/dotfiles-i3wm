@@ -1,0 +1,80 @@
+# ~/.zshrc — zsh configuration for this i3wm setup.
+# Deliberately dependency free: no oh-my-zsh, no plugins to install.
+
+# ---------------------------------------------------------------- environment
+typeset -U path
+path=("$HOME/.local/bin" $path)
+export PATH
+
+: ${EDITOR:=nvim}
+: ${PAGER:=less}
+export EDITOR PAGER
+
+# Debian ships dircolors with coreutils; use it for `ls` colors.
+if command -v dircolors >/dev/null 2>&1; then
+    eval "$(dircolors -b)"
+fi
+
+# -------------------------------------------------------------------- history
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=10000
+SAVEHIST=10000
+setopt append_history
+setopt share_history
+setopt hist_ignore_dups
+setopt hist_ignore_space
+setopt hist_reduce_blanks
+setopt extended_history
+
+# -------------------------------------------------------------------- options
+setopt autocd
+setopt interactive_comments
+setopt no_beep
+setopt complete_in_word
+setopt always_to_end
+setopt noclobber
+
+# ---------------------------------------------------------------- completion
+autoload -Uz compinit
+if [[ -f "$HOME/.zcompdump" ]]; then
+    compinit -C -i
+else
+    compinit -i
+fi
+
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+zstyle ':completion:*' group-name ''
+zstyle ':completion:*:descriptions' format '%F{yellow}%d%f'
+
+# --------------------------------------------------------------------- prompt
+autoload -Uz vcs_info
+zstyle ':vcs_info:git:*' formats ' (%b)'
+zstyle ':vcs_info:git:*' actionformats ' (%b|%a)'
+precmd() { vcs_info; }
+
+PROMPT='%F{cyan}%n@%m%f %F{blue}%~%f%F{magenta}${vcs_info_msg_0_}%f %# '
+RPROMPT='%F{8}%*%f'
+
+# -------------------------------------------------------------------- aliases
+alias ls='ls --color=auto'
+alias ll='ls -lah'
+alias la='ls -A'
+alias l='ls -CF'
+alias grep='grep --color=auto'
+alias ip='ip --color=auto'
+alias ..='cd ..'
+alias ...='cd ../..'
+alias ....='cd ../../..'
+alias i3rc='$EDITOR ~/.config/i3/config'
+alias m3rc='$EDITOR ~/.config/m3-colors/m3-colors.conf'
+alias theme='m3wal'
+alias dots='cd "${DOTFILES_DIR:-$HOME/dotfiles}"'
+alias reload-i3='i3-msg reload'
+
+# ------------------------------------------------------------------- programs
+# fastfetch only when it exists (it is an optional package).
+if command -v fastfetch >/dev/null 2>&1 && [[ -o interactive ]] && [[ -z ${NO_FASTFETCH:-} ]]; then
+    fastfetch
+fi

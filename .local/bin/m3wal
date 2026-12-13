@@ -1,0 +1,440 @@
+#!/usr/bin/env bash
+# m3wal — Material 3 wallpaper theming for this dotfiles setup.
+#
+# Generates a Material 3 palette with matugen (Rust) and renders every
+# template in ~/.config/m3-colors/templates. No Python involved.
+#
+# Usage:
+#   m3wal <wallpaper> [--mode auto|dark|light] [--variant NAME] [--config FILE]
+#   m3wal --help
+#
+# The wallpaper must be an image file. The mode is picked from
+# m3-colors.conf (default: auto, based on image brightness).
+set -euo pipefail
+
+CONFIG_FILE_DEFAULT="${XDG_CONFIG_HOME:-$HOME/.config}/m3-colors/m3-colors.conf"
+WALLPAPER=""
+MODE_OVERRIDE=""
+VARIANT_OVERRIDE=""
+CONFIG_FILE="$CONFIG_FILE_DEFAULT"
+
+log()  { printf '[m3wal] %s\n' "$*" >&2; }
+warn() { printf '[m3wal] warning: %s\n' "$*" >&2; }
+die()  { printf '[m3wal] error: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat <<'EOF'
+Usage: m3wal [options] <wallpaper>
+
+Options:
+  --mode auto|dark|light   Override the mode from m3-colors.conf
+  --variant NAME           Override the scheme variant (fidelity, vibrant,
+                           content, expressive, neutral, monochrome, rainbow,
+                           fruit-salad, tonal-spot, smart; or "auto")
+  --config FILE            Use a different m3-colors.conf
+  -h, --help               Show this help
+
+Examples:
+  m3wal ~/Pictures/Wallpapers/forest.jpg
+  m3wal ~/Pictures/Wallpapers/forest.jpg --mode light --variant vibrant
+EOF
+}
+
+# ---------------------------------------------------------------- arguments --
+while (($#)); do
+    case "$1" in
+        --mode)    MODE_OVERRIDE="${2:-}"; shift 2 ;;
+        --variant) VARIANT_OVERRIDE="${2:-}"; shift 2 ;;
+        --config)  CONFIG_FILE="${2:-}"; shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        --) shift; break ;;
+        -*) die "unknown option: $1 (try --help)" ;;
+        *)  WALLPAPER="$1"; shift ;;
+    esac
+done
+[[ -n $WALLPAPER ]] || { usage; exit 1; }
+[[ -r $WALLPAPER ]] || die "wallpaper not found: $WALLPAPER"
+
+# ------------------------------------------------------------------- config --
+declare -A CFG=()
+load_config() {
+    local file="$1" line key val section=""
+    [[ -r $file ]] || return 0
+    while IFS= read -r line || [[ -n $line ]]; do
+        line="${line%$'\r'}"
+        [[ $line =~ ^[[:space:]]*([#\;].*)?$ ]] && continue
+        if [[ $line =~ ^[[:space:]]*\[([^]]+)\][[:space:]]*$ ]]; then
+            section="${BASH_REMATCH[1]}"
+            continue
+        fi
+        [[ $line == *=* ]] || continue
+        key="${line%%=*}"
+        val="${line#*=}"
+        key="${key//[[:space:]]/}"
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
+        CFG["$section.$key"]="$val"
+    done < "$file"
+}
+load_config "$CONFIG_FILE"
+
+expand_path() {
+    local p="$1"
+    p="${p/#\~/$HOME}"
+    printf '%s' "$p"
+}
+
+CONFIG_DIR="$(expand_path "${CFG[Paths.config_dir]:-~/.config/m3-colors}")"
+CACHE_DIR="$(expand_path "${CFG[Paths.cache_dir]:-~/.cache/m3-colors}")"
+TEMPLATES_DIR="$(expand_path "${CFG[Paths.templates_dir]:-templates}")"
+[[ $TEMPLATES_DIR = /* ]] || TEMPLATES_DIR="$CONFIG_DIR/$TEMPLATES_DIR"
+HOOKS_DIR="$(expand_path "${CFG[Hooks.scripts_dir]:-~/.config/m3-colors/hooks}")"
+
+MODE_CFG="${MODE_OVERRIDE:-${CFG[General.mode]:-auto}}"
+VARIANT_CFG="${VARIANT_OVERRIDE:-${CFG[General.variant]:-fidelity}}"
+THRESHOLD="${CFG[General.brightness_threshold]:-120}"
+HOOK_LIST="${CFG[Hook.Scripts.scripts]:-}"
+POST_SCRIPT="${CFG[PostScript.script_path]:-}"
+
+feature_on() { # key default
+    local v="${CFG[$1]:-${2:-true}}"
+    [[ ${v,,} != "false" && ${v,,} != "no" && ${v,,} != "0" ]]
+}
+
+[[ -d $TEMPLATES_DIR ]] || die "templates directory not found: $TEMPLATES_DIR"
+mkdir -p "$CACHE_DIR" "$CONFIG_DIR"
+
+# ------------------------------------------------------------------- matugen --
+MATUGEN_BIN="${MATUGEN:-}"
+if [[ -z $MATUGEN_BIN ]]; then
+    if command -v matugen >/dev/null 2>&1; then
+        MATUGEN_BIN="$(command -v matugen)"
+    elif [[ -x $HOME/.local/bin/matugen ]]; then
+        MATUGEN_BIN="$HOME/.local/bin/matugen"
+    else
+        die "matugen is not installed (expected ~/.local/bin/matugen)"
+    fi
+fi
+
+WALLPAPER="$(cd "$(dirname -- "$WALLPAPER")" && pwd)/$(basename -- "$WALLPAPER")"
+
+img_stat() { # format
+    LC_ALL=C magick "$WALLPAPER" -colorspace "$2" -format "$1" info: 2>/dev/null || true
+}
+
+resolve_mode() {
+    if [[ $MODE_CFG != "auto" ]]; then
+        printf '%s' "$MODE_CFG"
+        return
+    fi
+    local b=""
+    command -v magick >/dev/null 2>&1 && b="$(img_stat '%[fx:255*mean]' Gray)"
+    if [[ -z $b ]]; then
+        printf 'dark'
+        return
+    fi
+    if LC_ALL=C awk -v b="$b" -v t="$THRESHOLD" 'BEGIN { exit !(b <= t) }'; then
+        printf 'dark'
+    else
+        printf 'light'
+    fi
+}
+
+resolve_variant() {
+    local v="$VARIANT_CFG"
+    v="${v#scheme-}"
+    if [[ $v != "auto" ]]; then
+        printf '%s' "$v"
+        return
+    fi
+    local sat="" hstd=""
+    if command -v magick >/dev/null 2>&1; then
+        sat="$(LC_ALL=C magick "$WALLPAPER" -colorspace HSL -channel G -separate -format '%[fx:mean]' info: 2>/dev/null || true)"
+        hstd="$(LC_ALL=C magick "$WALLPAPER" -colorspace HSL -channel R -separate -format '%[fx:standard_deviation]' info: 2>/dev/null || true)"
+    fi
+    if [[ -z $sat ]]; then
+        printf 'fidelity'
+        return
+    fi
+    LC_ALL=C awk -v s="$sat" -v h="${hstd:-0}" 'BEGIN {
+        if (s < 0.08)              print "monochrome";
+        else if (s < 0.18)         print "neutral";
+        else if (s > 0.55)         print "vibrant";
+        else if (h > 0.18)         print "rainbow";
+        else                       print "fidelity";
+    }'
+}
+
+MODE="$(resolve_mode)"
+VARIANT="$(resolve_variant)"
+case "$MODE" in dark|light) ;; *) die "invalid mode: $MODE" ;; esac
+case "$VARIANT" in
+    content|expressive|fidelity|fruit-salad|monochrome|neutral|rainbow|tonal-spot|vibrant|smart) ;;
+    *) die "invalid variant: $VARIANT" ;;
+esac
+
+log "wallpaper: $WALLPAPER"
+log "mode: $MODE, variant: $VARIANT"
+
+RAW_JSON="$("$MATUGEN_BIN" image "$WALLPAPER" \
+    --mode "$MODE" \
+    --type "scheme-$VARIANT" \
+    --json hex \
+    --old-json-output \
+    --source-color-index 0 \
+    --dry-run 2>/dev/null)" || die "matugen failed"
+
+jq -e '.colors.primary' >/dev/null 2>&1 <<<"$RAW_JSON" ||
+    die "matugen did not return a usable palette"
+
+# ------------------------------------------------------------------ key map --
+declare -A MAP=()
+declare -A COLORS=()
+
+camelize() {
+    local IFS=_ part out=""
+    for part in $1; do
+        if [[ -z $out ]]; then out="$part"; else out+="${part^}"; fi
+    done
+    printf '%s' "$out"
+}
+
+hex_rgb() { # #rrggbb -> "r,g,b"
+    local h="${1#\#}"
+    printf '%d,%d,%d' "0x${h:0:2}" "0x${h:2:2}" "0x${h:4:2}"
+}
+
+add_color() { # name hex
+    local name="$1" hex="${2#\#}"
+    hex="${hex:0:6}"
+    MAP["$name"]="#$hex"
+    MAP["${name}_rgb"]="$(hex_rgb "$hex")"
+    MAP["${name}_hypr"]="rgba(${hex}ff)"
+}
+
+while IFS=$'\t' read -r role value; do
+    [[ -n $role && -n $value ]] || continue
+    COLORS["$role"]="$value"
+    add_color "m3$(camelize "$role")" "$value"
+done < <(jq -r '.colors | to_entries[] | "\(.key)\t\(.value)"' <<<"$RAW_JSON")
+
+[[ -n ${COLORS[surface]:-} ]] || die "palette is missing the surface role"
+# Compatibility names used by the templates: background == surface.
+MAP["m3background"]="${COLORS[surface]}"
+MAP["m3background_rgb"]="$(hex_rgb "${COLORS[surface]}")"
+MAP["m3background_hypr"]="rgba(${COLORS[surface]#\#}ff)"
+MAP["m3onBackground"]="${COLORS[on_surface]:-${COLORS[onBackground]:-}}"
+MAP["m3onBackground_rgb"]="$(hex_rgb "${MAP[m3onBackground]#\#}")"
+MAP["m3onBackground_hypr"]="rgba(${MAP[m3onBackground]#\#}ff)"
+
+# matugen's JSON does not contain the seed colour, but some templates use it.
+# Ask matugen for the ranked source colours and keep the dominant one.
+SOURCE_COLOR=""
+if grep -qs '{{source_color}}' "$TEMPLATES_DIR"/*.template; then
+    SOURCE_COLOR="$("$MATUGEN_BIN" image "$WALLPAPER" --show-source-colors 2>/dev/null |
+                  head -n 1 || true)"
+fi
+if [[ -z $SOURCE_COLOR ]]; then
+    SOURCE_COLOR="$(jq -r '.palettes.primary["40"] // empty' <<<"$RAW_JSON" 2>/dev/null || true)"
+fi
+[[ -n $SOURCE_COLOR ]] || SOURCE_COLOR="#000000"
+
+MAP["mode"]="$MODE"
+MAP["wallpaper_path"]="$WALLPAPER"
+MAP["source_color"]="$SOURCE_COLOR"
+
+# ------------------------------------------------ terminal (ANSI) palette ----
+TERM_AWK='
+function hd(c,   i) { i = index("0123456789abcdef", tolower(c)); return i - 1 }
+function parsehex(h) {
+    sub(/^#/, "", h)
+    R = hd(substr(h,1,1))*16 + hd(substr(h,2,1))
+    G = hd(substr(h,3,1))*16 + hd(substr(h,4,1))
+    B = hd(substr(h,5,1))*16 + hd(substr(h,6,1))
+}
+function rgb2hsl(   r,g,b,mx,mn,d) {
+    r = R/255; g = G/255; b = B/255
+    mx = r; if (g > mx) mx = g; if (b > mx) mx = b
+    mn = r; if (g < mn) mn = g; if (b < mn) mn = b
+    L = (mx + mn) / 2
+    if (mx == mn) { H = 0; S = 0; return }
+    d = mx - mn
+    S = (L > 0.5) ? d / (2 - mx - mn) : d / (mx + mn)
+    if (mx == r)      H = (g - b) / d + (g < b ? 6 : 0)
+    else if (mx == g) H = (b - r) / d + 2
+    else              H = (r - g) / d + 4
+    H *= 60
+}
+function hue2rgb(p, q, t) {
+    if (t < 0) t += 1
+    if (t > 1) t -= 1
+    if (t < 1/6) return p + (q - p) * 6 * t
+    if (t < 1/2) return q
+    if (t < 2/3) return p + (q - p) * (2/3 - t) * 6
+    return p
+}
+function hsl2rgb(h, s, l,   q,p) {
+    h = ((h % 360) + 360) % 360 / 360
+    if (s == 0) { RR = l; GG = l; BB = l; return }
+    q = (l < 0.5) ? l * (1 + s) : l + s - l * s
+    p = 2 * l - q
+    RR = hue2rgb(p, q, h + 1/3)
+    GG = hue2rgb(p, q, h)
+    BB = hue2rgb(p, q, h - 1/3)
+}
+function outc(tag,   r,g,b) {
+    r = int(RR*255 + 0.5); g = int(GG*255 + 0.5); b = int(BB*255 + 0.5)
+    printf "%s=#%02x%02x%02x\n", tag, r, g, b
+}
+BEGIN {
+    split("0 120 60 240 300 180", o, " ")
+    parsehex(src); rgb2hsl()
+    hsl2rgb(H, n_sat, l0);  outc("term0")
+    for (i = 1; i <= 6; i++) { hsl2rgb(H + o[i], n_sat, n_lig); outc("term" i) }
+    hsl2rgb(H, b_sat, l8);  outc("term8")
+    for (i = 1; i <= 6; i++) { hsl2rgb(H + o[i], b_sat, b_lig); outc("term" (i + 8)) }
+    hsl2rgb(H, b_sat, l7);  outc("term7")
+    hsl2rgb(H, b_sat, l15); outc("term15")
+}'
+
+if [[ $MODE == "dark" ]]; then
+    TERM_SAT_N=0.60; TERM_LIG_N=0.62; TERM_SAT_B=0.62; TERM_LIG_B=0.76
+    TERM_L0=0.10; TERM_L7=0.90; TERM_L8=0.42; TERM_L15=0.97
+else
+    TERM_SAT_N=0.62; TERM_LIG_N=0.45; TERM_SAT_B=0.62; TERM_LIG_B=0.35
+    TERM_L0=0.90; TERM_L7=0.25; TERM_L8=0.72; TERM_L15=0.12
+fi
+
+SRC_HEX="$SOURCE_COLOR"
+while IFS='=' read -r tkey tval; do
+    [[ -n $tkey ]] || continue
+    add_color "$tkey" "$tval"
+done < <(LC_ALL=C awk \
+    -v src="$SRC_HEX" \
+    -v n_sat="$TERM_SAT_N" -v n_lig="$TERM_LIG_N" \
+    -v b_sat="$TERM_SAT_B" -v b_lig="$TERM_LIG_B" \
+    -v l0="$TERM_L0" -v l7="$TERM_L7" -v l8="$TERM_L8" -v l15="$TERM_L15" \
+    "$TERM_AWK" </dev/null)
+
+# ---------------------------------------------------------------- templates --
+declare -a MISSING=()
+while IFS= read -r key; do
+    [[ -n $key ]] || continue
+    [[ -n ${MAP[$key]+x} ]] || MISSING+=("$key")
+done < <(grep -oh '{{[A-Za-z0-9_]*}}' "$TEMPLATES_DIR"/*.template 2>/dev/null |
+         sort -u | tr -d '{}')
+if ((${#MISSING[@]})); then
+    die "templates reference unknown keys: ${MISSING[*]}"
+fi
+
+render_template() {
+    local tpl="$1" out="$2" content key
+    content="$(<"$tpl")"
+    for key in "${!MAP[@]}"; do
+        content="${content//"{{$key}}"/${MAP[$key]}}"
+    done
+    printf '%s\n' "$content" > "$out"
+}
+
+shopt -s nullglob
+for tpl in "$TEMPLATES_DIR"/*.template; do
+    out="$CACHE_DIR/$(basename "$tpl" .template)"
+    render_template "$tpl" "$out"
+done
+shopt -u nullglob
+
+# Leave a shell-loadable snapshot for scripts that source the colors.
+if [[ -f $CACHE_DIR/colors.sh ]]; then
+    chmod 644 "$CACHE_DIR/colors.sh"
+fi
+printf '%s\n' "$MODE" > "$CACHE_DIR/.mode"
+printf '%s\n' "$VARIANT" > "$CACHE_DIR/.variant"
+printf '%s\n' "$WALLPAPER" > "$CACHE_DIR/.wallpaper"
+log "rendered $(find "$CACHE_DIR" -maxdepth 1 -type f ! -name '.*' | wc -l) files in $CACHE_DIR"
+
+# ------------------------------------------------------------------- deploy --
+if [[ -r $CONFIG_DIR/deploy.json ]]; then
+    while IFS=$'\t' read -r src_rel dst_raw; do
+        [[ -n $src_rel && -n $dst_raw ]] || continue
+        dst="$(expand_path "$dst_raw")"
+        src="$CACHE_DIR/$src_rel"
+        [[ -f $src ]] || { warn "deploy source missing: $src"; continue; }
+        mkdir -p "$(dirname -- "$dst")"
+        cp -f "$src" "$dst"
+        log "deployed: $dst"
+    done < <(jq -r '.deployments[] | "\(.source)\t\(.destination)"' "$CONFIG_DIR/deploy.json")
+fi
+
+# ------------------------------------------------------------------- symlink --
+if feature_on "Features.create_symlink" true; then
+    ln -sfn "$WALLPAPER" "$CONFIG_DIR/current_wallpaper"
+fi
+
+# ---------------------------------------------------------------- wallpaper --
+if feature_on "Features.set_wallpaper" true; then
+    if [[ -n ${DISPLAY:-} ]] && command -v feh >/dev/null 2>&1; then
+        feh --bg-fill "$WALLPAPER" || warn "feh failed"
+    fi
+fi
+
+# --------------------------------------------------------------- xresources --
+if feature_on "Features.apply_xresources" true; then
+    if [[ -n ${DISPLAY:-} ]] && command -v xrdb >/dev/null 2>&1 && [[ -f $CACHE_DIR/colors.Xresources ]]; then
+        xrdb -merge "$CACHE_DIR/colors.Xresources" || warn "xrdb failed"
+    fi
+fi
+
+# ---------------------------------------------------------- palette preview --
+if feature_on "Features.generate_palette_preview" true && command -v magick >/dev/null 2>&1; then
+    if [[ -n ${COLORS[primary]:-} && -n ${COLORS[secondary]:-} && -n ${COLORS[tertiary]:-} ]]; then
+        magick \
+            \( -size 80x80 "xc:${COLORS[primary]}" \) \
+            \( -size 80x80 "xc:${COLORS[secondary]}" \) \
+            \( -size 80x80 "xc:${COLORS[tertiary]}" \) \
+            \( -size 80x80 "xc:${COLORS[error]}" \) \
+            \( -size 80x80 "xc:${COLORS[surface]}" \) \
+            \( -size 80x80 "xc:${COLORS[on_surface]}" \) \
+            +append "$CACHE_DIR/palette.png" 2>/dev/null ||
+            warn "could not render palette preview"
+    fi
+fi
+
+# -------------------------------------------------------------------- hooks --
+run_hooks() {
+    feature_on "Hook.Scripts.enabled" true || return 0
+    local raw="$HOOK_LIST" hook
+    local -a hooks=()
+    IFS=',' read -ra hooks <<< "$raw"
+    for hook in "${hooks[@]}"; do
+        hook="${hook#"${hook%%[![:space:]]*}"}"
+        hook="${hook%"${hook##*[![:space:]]}"}"
+        [[ -n $hook ]] || continue
+        [[ $hook = /* ]] || hook="$HOOKS_DIR/$hook"
+        [[ -r $hook ]] || { warn "hook not found: $hook"; continue; }
+        log "hook: $hook"
+        (
+            export M3_MODE="$MODE" M3_VARIANT="$VARIANT" M3_WALLPAPER="$WALLPAPER"
+            export M3_PRIMARY="${MAP[m3primary]}" M3_SECONDARY="${MAP[m3secondary]}"
+            export M3_TERTIARY="${MAP[m3tertiary]}" M3_ERROR="${MAP[m3error]}"
+            export M3_SURFACE="${MAP[m3surface]}" M3_ON_SURFACE="${MAP[m3onSurface]}"
+            export M3_BACKGROUND="${MAP[m3background]}" M3_FOREGROUND="${MAP[m3onBackground]}"
+            bash "$hook"
+        ) || warn "hook failed: $hook"
+    done
+}
+
+run_hooks
+
+# --------------------------------------------------------------- post script --
+if feature_on "Features.run_post_script" true && [[ -n $POST_SCRIPT ]]; then
+    [[ $POST_SCRIPT = /* ]] || POST_SCRIPT="$CONFIG_DIR/$POST_SCRIPT"
+    if [[ -r $POST_SCRIPT ]]; then
+        log "post script: $POST_SCRIPT"
+        M3_MODE="$MODE" M3_WALLPAPER="$WALLPAPER" \
+            nohup bash "$POST_SCRIPT" >/dev/null 2>&1 &
+    else
+        warn "post script not found: $POST_SCRIPT"
+    fi
+fi
+
+log "done"
