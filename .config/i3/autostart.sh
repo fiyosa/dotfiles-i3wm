@@ -49,22 +49,11 @@ else
     pgrep -x xsettingsd >/dev/null || xsettingsd &
 fi
 
-# 6. Widgets (eww)
-if command -v eww >/dev/null 2>&1; then
-    pkill -x eww 2>/dev/null
-    eww daemon
-    for _ in {1..50}; do
-        eww ping >/dev/null 2>&1 && break
-        sleep 0.1
-    done
-    eww open bar || true
+# 6. Status bar (polybar; colours come from ~/.config/polybar/colors.ini,
+#    which m3wal regenerates from the wallpaper)
+if command -v polybar >/dev/null 2>&1; then
+    pgrep -x polybar >/dev/null && killall -USR1 polybar 2>/dev/null
+    pgrep -x polybar >/dev/null || polybar main >/dev/null 2>&1 &
 else
-    echo "eww is not installed, skipping the bar" >&2
+    echo "polybar is not installed, skipping the bar" >&2
 fi
-
-# 7. Monitor scripts
-pkill -f 'fullscreen-monitor\.sh' 2>/dev/null
-~/.config/eww/scripts/fullscreen-monitor.sh &
-
-pkill -f 'dock-autohide\.sh' 2>/dev/null
-~/.config/eww/scripts/dock-autohide.sh &

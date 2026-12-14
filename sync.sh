@@ -12,7 +12,8 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_NAMES=(
   alacritty
   dunst
-  eww
+  yazi
+  polybar
   fastfetch
   i3
   kdeglobals
@@ -23,10 +24,11 @@ CONFIG_NAMES=(
   xsettingsd
   qt5ct
   qt6ct
+  starship.toml
 )
 
 # Files under ~/.local/bin that belong to this setup.
-BIN_NAMES=(lock m3wal)
+BIN_NAMES=(lock m3wal m3-palette.awk)
 
 # Excluded from every copy: caches, logs, generated wallpapers and the
 # theme palettes that m3wal writes at runtime.
@@ -39,7 +41,7 @@ EXCLUDES=(
   --exclude='current-rofi.jpg'
   --exclude='last-session'
   --exclude='style-colors.conf'
-  --exclude='colors.scss'
+  --exclude='colors.ini'
 )
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }

@@ -8,7 +8,7 @@ THEME="$HOME/.config/rofi/keybinds.rasi"
 # Mengambil keybinding
 grep "^bindsym" "$CONFIG" | \
 sed 's/bindsym //g' | \
-sed 's/$mod/Super/g' | \
+sed 's/$mod/Alt/g' | \
 sed 's/--no-startup-id //g' | \
 sed 's/--release //g' | \
 sed 's/exec //g' | \

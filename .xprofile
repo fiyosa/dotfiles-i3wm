@@ -1,7 +1,7 @@
 # ~/.xprofile — sourced by display managers for graphical sessions.
 # Keep this POSIX shell compatible: i3 and XFCE both read it.
 
-# User binaries (m3wal, eww, lock, ...) must win over /usr/bin.
+# User binaries (m3wal, m3-palette.awk, lock, ...) must win over /usr/bin.
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
     *) PATH="$HOME/.local/bin:$PATH" ;;

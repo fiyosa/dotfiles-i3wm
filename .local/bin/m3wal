@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # m3wal — Material 3 wallpaper theming for this dotfiles setup.
 #
-# Generates a Material 3 palette with matugen (Rust) and renders every
-# template in ~/.config/m3-colors/templates. No Python involved.
+# Picks a seed colour from the wallpaper with ImageMagick, builds a Material 3
+# palette with m3-palette.awk and renders every template in
+# ~/.config/m3-colors/templates. No Python and no Rust involved.
 #
 # Usage:
 #   m3wal <wallpaper> [--mode auto|dark|light] [--variant NAME] [--config FILE]
 #   m3wal --help
 #
-# The wallpaper must be an image file. The mode is picked from
-# m3-colors.conf (default: auto, based on image brightness).
+# The wallpaper must be an image file. The mode comes from m3-colors.conf
+# (dark by default; "auto" derives it from the image brightness).
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE_DEFAULT="${XDG_CONFIG_HOME:-$HOME/.config}/m3-colors/m3-colors.conf"
 WALLPAPER=""
 MODE_OVERRIDE=""
@@ -107,22 +109,20 @@ feature_on() { # key default
 [[ -d $TEMPLATES_DIR ]] || die "templates directory not found: $TEMPLATES_DIR"
 mkdir -p "$CACHE_DIR" "$CONFIG_DIR"
 
-# ------------------------------------------------------------------- matugen --
-MATUGEN_BIN="${MATUGEN:-}"
-if [[ -z $MATUGEN_BIN ]]; then
-    if command -v matugen >/dev/null 2>&1; then
-        MATUGEN_BIN="$(command -v matugen)"
-    elif [[ -x $HOME/.local/bin/matugen ]]; then
-        MATUGEN_BIN="$HOME/.local/bin/matugen"
-    else
-        die "matugen is not installed (expected ~/.local/bin/matugen)"
-    fi
+# ----------------------------------------------------------------- imagemagick --
+# ImageMagick 7 ships `magick`; Debian's ImageMagick 6 only has `convert`.
+IM_BIN=""
+if command -v magick >/dev/null 2>&1; then
+    IM_BIN="magick"
+elif command -v convert >/dev/null 2>&1; then
+    IM_BIN="convert"
 fi
 
 WALLPAPER="$(cd "$(dirname -- "$WALLPAPER")" && pwd)/$(basename -- "$WALLPAPER")"
 
-img_stat() { # format
-    LC_ALL=C magick "$WALLPAPER" -colorspace "$2" -format "$1" info: 2>/dev/null || true
+img_stat() { # format colorspace
+    [[ -n $IM_BIN ]] || return 0
+    LC_ALL=C "$IM_BIN" "$WALLPAPER" -colorspace "$2" -format "$1" info: 2>/dev/null || true
 }
 
 resolve_mode() {
@@ -131,7 +131,7 @@ resolve_mode() {
         return
     fi
     local b=""
-    command -v magick >/dev/null 2>&1 && b="$(img_stat '%[fx:255*mean]' Gray)"
+    [[ -n $IM_BIN ]] && b="$(img_stat '%[fx:255*mean]' Gray)"
     if [[ -z $b ]]; then
         printf 'dark'
         return
@@ -151,9 +151,9 @@ resolve_variant() {
         return
     fi
     local sat="" hstd=""
-    if command -v magick >/dev/null 2>&1; then
-        sat="$(LC_ALL=C magick "$WALLPAPER" -colorspace HSL -channel G -separate -format '%[fx:mean]' info: 2>/dev/null || true)"
-        hstd="$(LC_ALL=C magick "$WALLPAPER" -colorspace HSL -channel R -separate -format '%[fx:standard_deviation]' info: 2>/dev/null || true)"
+    if [[ -n $IM_BIN ]]; then
+        sat="$(LC_ALL=C "$IM_BIN" "$WALLPAPER" -colorspace HSL -channel G -separate -format '%[fx:mean]' info: 2>/dev/null || true)"
+        hstd="$(LC_ALL=C "$IM_BIN" "$WALLPAPER" -colorspace HSL -channel R -separate -format '%[fx:standard_deviation]' info: 2>/dev/null || true)"
     fi
     if [[ -z $sat ]]; then
         printf 'fidelity'
@@ -179,16 +179,57 @@ esac
 log "wallpaper: $WALLPAPER"
 log "mode: $MODE, variant: $VARIANT"
 
-RAW_JSON="$("$MATUGEN_BIN" image "$WALLPAPER" \
-    --mode "$MODE" \
-    --type "scheme-$VARIANT" \
-    --json hex \
-    --old-json-output \
-    --source-color-index 0 \
-    --dry-run 2>/dev/null)" || die "matugen failed"
+# ------------------------------------------------------------------- palette --
+# The palette comes from m3-palette.awk (POSIX awk): pick one seed colour from
+# the wallpaper, then derive every Material 3 role from it.
+PALETTE_AWK="${PALETTE_AWK:-$SCRIPT_DIR/m3-palette.awk}"
+[[ -r $PALETTE_AWK ]] || die "palette generator not found: $PALETTE_AWK"
 
-jq -e '.colors.primary' >/dev/null 2>&1 <<<"$RAW_JSON" ||
-    die "matugen did not return a usable palette"
+pick_seed() {
+    local hist seed=""
+    if [[ -n $IM_BIN ]]; then
+        hist="$(LC_ALL=C "$IM_BIN" "$WALLPAPER" -resize 96x96 -colors 16 -depth 8 \
+            -format %c histogram:info:- 2>/dev/null || true)"
+    fi
+    if [[ -n $hist ]]; then
+        # Prefer a frequent, saturated but not near-black/white colour.
+        seed="$(printf '%s\n' "$hist" | LC_ALL=C awk '
+            function hd(c) { return index("0123456789abcdef", tolower(c)) - 1 }
+            {
+                line = $0
+                count = line
+                sub(/:.*/, "", count)
+                gsub(/[^0-9]/, "", count)
+                if (count == "") count = 0
+                if (!match(line, /#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]/)) next
+                hex = substr(line, RSTART, 7)
+                r = hd(substr(hex,2,1))*16 + hd(substr(hex,3,1))
+                g = hd(substr(hex,4,1))*16 + hd(substr(hex,5,1))
+                b = hd(substr(hex,6,1))*16 + hd(substr(hex,7,1))
+                mx = r; if (g > mx) mx = g; if (b > mx) mx = b
+                mn = r; if (g < mn) mn = g; if (b < mn) mn = b
+                if (mx < 40 || mn > 225) next
+                sat = (mx == 0) ? 0 : (mx - mn) / mx
+                score = count * (sat + 0.08) * (0.4 + mx / 255)
+                if (score > best) { best = score; besthex = hex }
+            }
+            END { if (besthex != "") print besthex }
+        ')"
+    fi
+    if [[ -z $seed && -n $IM_BIN ]]; then
+        seed="$(LC_ALL=C "$IM_BIN" "$WALLPAPER" -resize 1x1! -depth 8 \
+            -format '%[hex:p{0,0}]' info: 2>/dev/null || true)"
+    fi
+    seed="${seed#\#}"
+    if [[ $seed =~ ^[0-9A-Fa-f]{6}$ ]]; then
+        printf '#%s' "${seed,,}"
+    else
+        printf '#6750a4'
+    fi
+}
+
+SEED="$(pick_seed)"
+log "seed colour: $SEED"
 
 # ------------------------------------------------------------------ key map --
 declare -A MAP=()
@@ -209,7 +250,7 @@ hex_rgb() { # #rrggbb -> "r,g,b"
 
 add_color() { # name hex
     local name="$1" hex="${2#\#}"
-    # matugen emits #RRGGBB or #RRGGBBAA; anything else is a broken palette.
+    # Only six-digit hex values are accepted; anything else is a broken palette.
     if [[ ! $hex =~ ^([0-9a-fA-F]{6}) ]]; then
         warn "invalid color for $name: '$2'"
         return 0
@@ -220,18 +261,12 @@ add_color() { # name hex
     MAP["${name}_hypr"]="rgba(${hex}ff)"
 }
 
-# matugen 4.x stores every role as {dark, light, default}; --old-json-output
-# only unwraps the {"color": ...} leaves, so .default is already the hex string.
-# The `?` matters: `//` does not swallow errors, so `.default.color` on a string
-# would abort the whole query ("Cannot index string with string \"color\"") and
-# leave us without a palette. With `?` the failed lookup yields empty and the
-# fallbacks take over, which keeps both output formats working.
 while IFS=$'\t' read -r role value; do
     [[ -n $role && -n $value ]] || continue
     COLORS["$role"]="$value"
     add_color "m3$(camelize "$role")" "$value"
-done < <(jq -r '.colors | to_entries[]
-                 | "\(.key)\t\(.value.default.color? // .value.default? // .value)"' <<<"$RAW_JSON")
+done < <(LC_ALL=C awk -v src="$SEED" -v mode="$MODE" -v variant="$VARIANT" \
+    -f "$PALETTE_AWK" </dev/null)
 
 [[ -n ${COLORS[surface]:-} ]] || die "palette is missing the surface role"
 if [[ -z ${MAP[m3surface]:-} || -z ${MAP[m3onSurface]:-} ]]; then
@@ -246,18 +281,7 @@ MAP["m3onBackground"]="${MAP[m3onSurface]}"
 MAP["m3onBackground_rgb"]="${MAP[m3onSurface_rgb]}"
 MAP["m3onBackground_hypr"]="${MAP[m3onSurface_hypr]}"
 
-# matugen's JSON does not contain the seed colour, but some templates use it.
-# Ask matugen for the ranked source colours and keep the dominant one.
-SOURCE_COLOR=""
-if grep -qs '{{source_color}}' "$TEMPLATES_DIR"/*.template; then
-    SOURCE_COLOR="$("$MATUGEN_BIN" image "$WALLPAPER" --show-source-colors 2>/dev/null |
-                  head -n 1 || true)"
-fi
-if [[ -z $SOURCE_COLOR ]]; then
-    SOURCE_COLOR="$(jq -r '(.palettes.primary["40"] | if type == "object" then .color else . end) // empty' \
-                          <<<"$RAW_JSON" 2>/dev/null || true)"
-fi
-[[ -n $SOURCE_COLOR ]] || SOURCE_COLOR="#000000"
+SOURCE_COLOR="$SEED"
 
 MAP["mode"]="$MODE"
 MAP["wallpaper_path"]="$WALLPAPER"
@@ -405,9 +429,9 @@ if feature_on "Features.apply_xresources" true; then
 fi
 
 # ---------------------------------------------------------- palette preview --
-if feature_on "Features.generate_palette_preview" true && command -v magick >/dev/null 2>&1; then
+if feature_on "Features.generate_palette_preview" true && [[ -n $IM_BIN ]]; then
     if [[ -n ${COLORS[primary]:-} && -n ${COLORS[secondary]:-} && -n ${COLORS[tertiary]:-} ]]; then
-        magick \
+        "$IM_BIN" \
             \( -size 80x80 "xc:${COLORS[primary]}" \) \
             \( -size 80x80 "xc:${COLORS[secondary]}" \) \
             \( -size 80x80 "xc:${COLORS[tertiary]}" \) \

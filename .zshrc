@@ -76,8 +76,10 @@ alias m3rc='$EDITOR ~/.config/m3-colors/m3-colors.conf'
 alias theme='m3wal'
 alias dots='cd "${DOTFILES_DIR:-$HOME/dotfiles}"'
 alias reload-i3='i3-msg reload'
+# System info on demand; it is no longer printed on every new terminal.
+alias fetch='fastfetch'
 
-# ---------------------------------------------------------------------- yazi
+# ----------------------------------------------------------------------- yazi
 # `y` opens yazi and, on exit, changes the shell's directory to the one yazi
 # was last in (yazi writes it to the file passed with --cwd-file).
 function y() {
@@ -89,9 +91,3 @@ function y() {
     fi
     rm -f -- "$tmp"
 }
-
-# ------------------------------------------------------------------- programs
-# fastfetch only when it exists (it is an optional package).
-if command -v fastfetch >/dev/null 2>&1 && [[ -o interactive ]] && [[ -z ${NO_FASTFETCH:-} ]]; then
-    fastfetch
-fi

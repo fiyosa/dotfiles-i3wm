@@ -35,7 +35,7 @@ for_window [class="com-abdownloadmanager-desktop-AppKt"] floating enable, move p
 for_window [class="copyq"] floating enable, resize set 550 410, move position center
 for_window [class="Audacious"] floating enable, resize set 550 410, move position center
 for_window [class="Virt-manager" title="on QEMU/KVM"] resize set 1000
-set $mod Mod4
+set $mod Mod1
 
 set_from_resource $fg i3wm.m3onSurfaceVariant #f0f0f0
 set_from_resource $bg i3wm.m3outlineVariant #f0f0f0
@@ -62,24 +62,24 @@ bindsym $mod+d exec ~/.config/rofi/launchers/type-6/launcher.sh
 bindsym $mod+Shift+h exec ~/.config/i3/i3-help.sh
 
 # Workspace cycling with looping
-bindsym Ctrl+Mod4+Right exec --no-startup-id ~/.config/Scripts/ws_cycle.sh next
-bindsym Ctrl+Mod4+Left exec --no-startup-id ~/.config/Scripts/ws_cycle.sh prev
+bindsym Ctrl+Mod1+Right exec --no-startup-id ~/.config/Scripts/ws_cycle.sh next
+bindsym Ctrl+Mod1+Left exec --no-startup-id ~/.config/Scripts/ws_cycle.sh prev
 
 # Locker
 bindsym $mod+l exec --no-startup-id lock
 
 # Pulse Audio controls
-bindsym XF86AudioRaiseVolume exec --no-startup-id pamixer -i 1 --set-limit 100 && ~/.config/eww/scripts/volume-popup.sh
-bindsym XF86AudioLowerVolume exec --no-startup-id pamixer -d 1 && ~/.config/eww/scripts/volume-popup.sh
-bindsym XF86AudioMute exec --no-startup-id pamixer -t && ~/.config/eww/scripts/volume-popup.sh
+bindsym XF86AudioRaiseVolume exec --no-startup-id pamixer -i 1 --set-limit 100 && ~/.config/i3/osd.sh volume
+bindsym XF86AudioLowerVolume exec --no-startup-id pamixer -d 1 && ~/.config/i3/osd.sh volume
+bindsym XF86AudioMute exec --no-startup-id pamixer -t && ~/.config/i3/osd.sh volume
 bindsym XF86AudioPause exec --no-startup-id playerctl play-pause
 bindsym XF86AudioPlay exec --no-startup-id playerctl play-pause
 bindsym XF86AudioNext exec --no-startup-id playerctl next
 bindsym XF86AudioPrev exec --no-startup-id playerctl previous
 bindsym XF86AudioStop exec --no-startup-id playerctl stop
 
-bindsym XF86MonBrightnessUp exec --no-startup-id ~/.config/i3/brightness.sh up && ~/.config/eww/scripts/brightness-popup.sh
-bindsym XF86MonBrightnessDown exec --no-startup-id ~/.config/i3/brightness.sh down && ~/.config/eww/scripts/brightness-popup.sh
+bindsym XF86MonBrightnessUp exec --no-startup-id ~/.config/i3/brightness.sh up && ~/.config/i3/osd.sh brightness
+bindsym XF86MonBrightnessDown exec --no-startup-id ~/.config/i3/brightness.sh down && ~/.config/i3/osd.sh brightness
 
 # Window-title font (borders are pixel-style, so this rarely shows).
 font pango:JetBrainsMono Nerd Font 9

@@ -12,6 +12,9 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/m3-colors"
 if command -v magick >/dev/null 2>&1; then
     magick "$CONFIG_DIR/current_wallpaper" -resize 800x -quality 100 \
         "$CONFIG_DIR/current-rofi.jpg" 2>/dev/null &
+elif command -v convert >/dev/null 2>&1; then
+    convert "$CONFIG_DIR/current_wallpaper" -resize 800x -quality 100 \
+        "$CONFIG_DIR/current-rofi.jpg" 2>/dev/null &
 fi
 
 # Dunst colors
@@ -26,10 +29,8 @@ pgrep -x xsettingsd >/dev/null ||
     xsettingsd -c "$HOME/.config/xsettingsd/xsettingsd.conf" >/dev/null 2>&1 &
 pgrep -x dunst >/dev/null || dunst >/dev/null 2>&1 &
 
-# Recompile the Eww styles (eww.scss imports the generated colors.scss)
-if command -v eww >/dev/null 2>&1 && eww ping >/dev/null 2>&1; then
-    eww reload >/dev/null 2>&1 || true
-fi
+# The bar itself is reloaded by the polybar.sh hook (see Hook.Scripts in
+# m3-colors.conf) right after the new colors.ini has been deployed.
 
 # Optional Neovim theme compile
 if command -v nvim >/dev/null 2>&1; then
