@@ -176,8 +176,13 @@ m3wal ~/Pictures/Wallpapers/forest.jpg
 4. renders every `*.template` in `~/.config/m3-colors/templates` into
    `~/.cache/m3-colors`,
 5. copies the results to their destinations from `~/.config/m3-colors/deploy.json`,
-6. runs the hooks and `m3wal-post.sh` (polybar, alacritty, GTK theme, icons,
-   xsettingsd, dunst, rofi background, Dolphin restart).
+6. runs the hooks and `m3wal-post.sh` (polybar, GTK theme, icons, xsettingsd,
+   dunst, rofi background, Dolphin restart).
+
+Alacritty is *not* rewritten: it imports its colours from
+`~/.cache/m3-colors/colors-alacritty.toml`, so
+`~/.config/alacritty/alacritty.toml` stays yours (opacity, font, padding) and
+survives every wallpaper change.
 
 Configuration lives in `~/.config/m3-colors/m3-colors.conf`:
 
