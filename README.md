@@ -259,6 +259,30 @@ Workspace names are configured in `~/.config/i3/config-dotfiles`
 (`MAX_WORKSPACES`, `ICON_THEME`). Dock settings no longer exist: this setup has
 no dock, so every window keeps the full width of the screen.
 
+### Automatic tiling (fibonacci layout)
+
+i3 always splits the container that currently has focus, so new windows keep
+opening in the same narrow slot at the edge of the screen.
+`.config/Scripts/autotiling.sh` (bash + `i3-msg` + `jq`, no Python, no Rust)
+listens to i3 window events and sets the split direction from the focused
+window's shape: wider than tall gets `split h`, taller than wide gets `split v`.
+Opening windows then produces the spiral ("fibonacci") layout.
+
+The daemon is started with i3 by `.config/i3/autostart.sh`. Manual `Alt+h` /
+`Alt+v` still work, but the next focus change may set the direction again. To
+stop it for the current session:
+
+```sh
+pkill -f Scripts/autotiling.sh
+```
+
+To test it by hand (prints the decisions with `AUTOTILING_DEBUG=1`):
+
+```sh
+~/.config/Scripts/autotiling.sh --once
+AUTOTILING_DEBUG=1 ~/.config/Scripts/autotiling.sh
+```
+
 ### Shell helpers
 
 `y` opens [yazi](https://yazi-rs.github.io/) and, after you quit it, changes

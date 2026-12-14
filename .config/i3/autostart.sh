@@ -57,3 +57,11 @@ if command -v polybar >/dev/null 2>&1; then
 else
     echo "polybar is not installed, skipping the bar" >&2
 fi
+
+# 7. Automatic split direction (dwindle / "fibonacci" tiling). i3 always splits
+#    the focused container, which piles new windows up in the same narrow slot;
+#    this daemon splits along the longer side instead. Purely bash + i3-msg + jq.
+if command -v i3-msg >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+    pgrep -f '\.config/Scripts/autotiling\.sh' >/dev/null ||
+        ~/.config/Scripts/autotiling.sh >/dev/null 2>&1 &
+fi
