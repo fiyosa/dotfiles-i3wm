@@ -45,8 +45,9 @@ second session, so you can always fall back to XFCE if something breaks.
 no `m3wal` from PyPI, and no `.py` file in `.config` or `.local`. The original
 Python helpers were replaced by bash/jq/awk (`m3wal`) and by reading `/proc`,
 `pactl -f json`, `nmcli`, `playerctl`, `inotifywait` and ImageMagick directly.
-Debian itself still ships `python3` for system tools; this repository never
-calls it.
+XDG autostart entries are launched by `.config/Scripts/xdg-autostart.sh`
+instead of `dex`. Debian itself still ships `python3` for system tools; this
+repository never calls it.
 
 ## Requirements
 

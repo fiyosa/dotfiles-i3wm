@@ -28,7 +28,7 @@ FAILED_PKGS=()
 BASE_PKGS=(
   git curl rsync jq bc unzip
   i3 rofi picom feh dunst alacritty
-  maim xclip xdotool dex xss-lock
+  maim xclip xdotool xss-lock
   brightnessctl pamixer playerctl mpc pulseaudio-utils alsa-utils
   x11-utils x11-xserver-utils x11-xkb-utils xsettingsd
   psmisc redshift
@@ -197,7 +197,11 @@ build_eww() {
   (
     cd "$BUILD_DIR/eww/eww-0.6.0"
     cargo build --locked --release -p eww --no-default-features --features x11
-  )
+  ) || {
+    warn "the Eww build failed; the bar will be skipped"
+    warn "retry with: cd $BUILD_DIR/eww/eww-0.6.0 && cargo build --locked --release -p eww --no-default-features --features x11"
+    return 0
+  }
   mkdir -p "$HOME/.local/bin"
   install -m 755 "$BUILD_DIR/eww/eww-0.6.0/target/release/eww" "$HOME/.local/bin/eww"
   "$HOME/.local/bin/eww" --version | sed 's/^/    /'
@@ -205,10 +209,6 @@ build_eww() {
 
 build_i3lock_color() {
   log "building i3lock-color 2.13.c.5 from vendor/i3lock-color-2.13.c.5.tar.gz"
-  if [ "$DO_APT" -eq 1 ] && dpkg -s i3lock >/dev/null 2>&1; then
-    log "removing the stock i3lock package (i3lock-color takes its place)"
-    run sudo apt-get remove -y i3lock
-  fi
 
   extract "$VENDOR_DIR/i3lock-color-2.13.c.5.tar.gz" i3lock-color
   if [ "$DRY_RUN" -eq 1 ]; then
@@ -224,8 +224,21 @@ build_i3lock_color() {
     ./configure --prefix=/usr/local --sysconfdir=/etc
     make -j"$(nproc)"
     sudo make install
-  )
+  ) || {
+    warn "the i3lock-color build failed; keeping the stock i3lock (if installed)"
+    warn "retry with: cd $BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5 && autoreconf -fiv && ./configure --prefix=/usr/local && make && sudo make install"
+    return 0
+  }
   hash -r
+
+  # Only remove the stock package once i3lock-color is in place, so a failed
+  # build can never leave the system without a screen locker.
+  if [ "$DO_APT" -eq 1 ] && dpkg -s i3lock >/dev/null 2>&1; then
+    log "removing the stock i3lock package (i3lock-color takes its place)"
+    run sudo apt-get remove -y i3lock ||
+      warn "could not remove the stock i3lock package; /usr/local/bin still wins"
+  fi
+
   [ "$(command -v i3lock)" = "/usr/local/bin/i3lock" ] ||
     warn "another i3lock shadows /usr/local/bin/i3lock (check \$PATH)"
 }
@@ -313,7 +326,8 @@ deploy_wallpapers() {
 # ------------------------------------------------------------------- defaults
 set_defaults() {
   log "setting Dolphin as the default file manager"
-  run xdg-mime default org.kde.dolphin.desktop inode/directory
+  run xdg-mime default org.kde.dolphin.desktop inode/directory ||
+    warn "could not register Dolphin as the default file manager"
 
   if command -v xdg-settings >/dev/null 2>&1; then
     run xdg-settings set default-web-browser firefox-esr.desktop || true
@@ -345,18 +359,27 @@ set_shell() {
 init_theme() {
   [ "$DO_THEME" -eq 1 ] || return 0
   local m3wal="$HOME/.local/bin/m3wal" wallpaper
+  local -a wallpapers=()
   [ -x "$m3wal" ] || {
     warn "m3wal not found, skipping the initial theme"
     return 0
   }
-  wallpaper="$(find "$HOME/Pictures/Wallpapers" -maxdepth 1 -type f \
-    \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) 2>/dev/null | sort | head -n 1)"
+  mapfile -t wallpapers < <(
+    find "$HOME/Pictures/Wallpapers" -maxdepth 1 -type f \
+      \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) 2>/dev/null |
+      sort || true
+  )
+  wallpaper="${wallpapers[0]:-}"
   if [ -z "$wallpaper" ]; then
     warn "no wallpaper found, run: m3wal ~/Pictures/Wallpapers/<file>"
     return 0
   fi
   log "generating the Material 3 theme from $(basename "$wallpaper")"
-  run "$m3wal" "$wallpaper"
+  # The rest of the installation is already done, so a theming failure must not
+  # abort the installer or hide the summary.
+  if ! run "$m3wal" "$wallpaper"; then
+    warn "the theme could not be generated; run it manually: m3wal \"$wallpaper\""
+  fi
 }
 
 # -------------------------------------------------------------------- summary

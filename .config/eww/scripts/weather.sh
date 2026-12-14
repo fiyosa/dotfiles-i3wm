@@ -2,7 +2,7 @@
 
 # SETTINGS 
 
-source "$HOME/.cache/m3-colors/colors.sh"
+source "$HOME/.cache/m3-colors/colors.sh" 2>/dev/null || true
 
 # API settings ________________________________________________________________
 

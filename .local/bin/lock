@@ -1,33 +1,70 @@
 #!/bin/bash
-source ~/.cache/m3-colors/colors.sh
-# Cache wallpaper path
-WALLPAPER=~/.config/m3-colors/current-rofi.jpg
+# Lock the screen with the current Material 3 wallpaper and palette.
+# Every step degrades gracefully: the screen must lock even when the theme has
+# not been generated yet (for example right after install.sh --skip-theme).
+
+set -u
+
+# Palette defaults, overridden by the generated colors.sh when it exists.
+color0="#000000"
+color1="#ff5555"
+color4="#8ab4f8"
+color5="#81c995"
+color7="#e8eaed"
+on_surface="#e8eaed"
+on_surface_variant="#c4c7c5"
+
+COLOR_FILE="$HOME/.cache/m3-colors/colors.sh"
+[[ -r $COLOR_FILE ]] && . "$COLOR_FILE"
+
+# Prefer the small rofi-sized copy, fall back to the original wallpaper.
+WALLPAPER="$HOME/.config/m3-colors/current-rofi.jpg"
+if [[ ! -r $WALLPAPER ]]; then
+    WALLPAPER="$(readlink -f "$HOME/.config/m3-colors/current_wallpaper" 2>/dev/null || true)"
+fi
+
 LOCK_IMG="/tmp/lockscreen.png"
+rm -f "$LOCK_IMG"
 
-# Darken dan blur wallpaper (adjust -50 untuk lebih/kurang gelap)
-magick "$WALLPAPER" -brightness-contrast -20x0 -blur 0x5 "$LOCK_IMG"
+# Darken and blur the wallpaper (adjust -20 for a darker/lighter result).
+if [[ -n ${WALLPAPER:-} && -r $WALLPAPER ]] && command -v magick >/dev/null 2>&1; then
+    magick "$WALLPAPER" -brightness-contrast -20x0 -blur 0x5 "$LOCK_IMG" ||
+        rm -f "$LOCK_IMG"
+fi
 
-# Lock dengan minimal processing
-i3lock \
-  --image "$LOCK_IMG" \
-  --fill \
-  --clock \
-  --time-str="%H:%M" \
-  --date-str="%A, %d %B" \
-  --radius 120 \
-  --ring-width 10 \
-  --inside-color="${color0}00" \
-  --ring-color="${color7}88" \
-  --line-color="${color0}00" \
-  --keyhl-color="${color4}ff" \
-  --bshl-color="${color1}ff" \
-  --separator-color="${color0}00" \
-  --insidever-color="${color0}00" \
-  --ringver-color="${color5}ff" \
-  --insidewrong-color="${color1}33" \
-  --ringwrong-color="${color1}ff" \
-  --time-color="${on_surface}ff" \
-  --date-color="${on_surface_variant}ff" \
-  --verif-color="${color7}ff" \
-  --wrong-color="${color1}ff" \
-  --nofork
+# --image only when the themed background was produced.
+IMAGE_ARGS=()
+[[ -r $LOCK_IMG ]] && IMAGE_ARGS=(--image "$LOCK_IMG")
+
+if i3lock \
+    "${IMAGE_ARGS[@]}" \
+    --fill \
+    --clock \
+    --time-str="%H:%M" \
+    --date-str="%A, %d %B" \
+    --radius 120 \
+    --ring-width 10 \
+    --inside-color="${color0}00" \
+    --ring-color="${color7}88" \
+    --line-color="${color0}00" \
+    --keyhl-color="${color4}ff" \
+    --bshl-color="${color1}ff" \
+    --separator-color="${color0}00" \
+    --insidever-color="${color0}00" \
+    --ringver-color="${color5}ff" \
+    --insidewrong-color="${color1}33" \
+    --ringwrong-color="${color1}ff" \
+    --time-color="${on_surface}ff" \
+    --date-color="${on_surface_variant}ff" \
+    --verif-color="${color7}ff" \
+    --wrong-color="${color1}ff" \
+    --nofork; then
+    exit 0
+fi
+
+# Themed lock failed (stock i3lock, missing image, ...): never leave the
+# session unlocked.
+command -v notify-send >/dev/null 2>&1 &&
+    notify-send -u critical "Screen lock" "Themed lock failed, using a plain lock" \
+        2>/dev/null
+exec i3lock -n -c 000000

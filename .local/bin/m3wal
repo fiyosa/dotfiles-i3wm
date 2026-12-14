@@ -43,9 +43,12 @@ EOF
 # ---------------------------------------------------------------- arguments --
 while (($#)); do
     case "$1" in
-        --mode)    MODE_OVERRIDE="${2:-}"; shift 2 ;;
-        --variant) VARIANT_OVERRIDE="${2:-}"; shift 2 ;;
-        --config)  CONFIG_FILE="${2:-}"; shift 2 ;;
+        --mode)    [[ $# -ge 2 ]] || die "--mode needs a value"
+                   MODE_OVERRIDE="$2"; shift 2 ;;
+        --variant) [[ $# -ge 2 ]] || die "--variant needs a value"
+                   VARIANT_OVERRIDE="$2"; shift 2 ;;
+        --config)  [[ $# -ge 2 ]] || die "--config needs a value"
+                   CONFIG_FILE="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         --) shift; break ;;
         -*) die "unknown option: $1 (try --help)" ;;
@@ -206,26 +209,38 @@ hex_rgb() { # #rrggbb -> "r,g,b"
 
 add_color() { # name hex
     local name="$1" hex="${2#\#}"
-    hex="${hex:0:6}"
+    # matugen emits #RRGGBB or #RRGGBBAA; anything else is a broken palette.
+    if [[ ! $hex =~ ^([0-9a-fA-F]{6}) ]]; then
+        warn "invalid color for $name: '$2'"
+        return 0
+    fi
+    hex="${BASH_REMATCH[1],,}"
     MAP["$name"]="#$hex"
     MAP["${name}_rgb"]="$(hex_rgb "$hex")"
     MAP["${name}_hypr"]="rgba(${hex}ff)"
 }
 
+# matugen 4.x stores every role as {dark, light, default}; --old-json-output
+# only unwraps the {"color": ...} leaves, so .default is the hex string we want.
 while IFS=$'\t' read -r role value; do
     [[ -n $role && -n $value ]] || continue
     COLORS["$role"]="$value"
     add_color "m3$(camelize "$role")" "$value"
-done < <(jq -r '.colors | to_entries[] | "\(.key)\t\(.value)"' <<<"$RAW_JSON")
+done < <(jq -r '.colors | to_entries[]
+                 | "\(.key)\t\(.value.default.color // .value.default // .value)"' <<<"$RAW_JSON")
 
 [[ -n ${COLORS[surface]:-} ]] || die "palette is missing the surface role"
+if [[ -z ${MAP[m3surface]:-} || -z ${MAP[m3onSurface]:-} ]]; then
+    die "palette is missing surface/on_surface"
+fi
 # Compatibility names used by the templates: background == surface.
-MAP["m3background"]="${COLORS[surface]}"
-MAP["m3background_rgb"]="$(hex_rgb "${COLORS[surface]}")"
-MAP["m3background_hypr"]="rgba(${COLORS[surface]#\#}ff)"
-MAP["m3onBackground"]="${COLORS[on_surface]:-${COLORS[onBackground]:-}}"
-MAP["m3onBackground_rgb"]="$(hex_rgb "${MAP[m3onBackground]#\#}")"
-MAP["m3onBackground_hypr"]="rgba(${MAP[m3onBackground]#\#}ff)"
+# Reuse the normalised six-digit values so every token has the same format.
+MAP["m3background"]="${MAP[m3surface]}"
+MAP["m3background_rgb"]="${MAP[m3surface_rgb]}"
+MAP["m3background_hypr"]="${MAP[m3surface_hypr]}"
+MAP["m3onBackground"]="${MAP[m3onSurface]}"
+MAP["m3onBackground_rgb"]="${MAP[m3onSurface_rgb]}"
+MAP["m3onBackground_hypr"]="${MAP[m3onSurface_hypr]}"
 
 # matugen's JSON does not contain the seed colour, but some templates use it.
 # Ask matugen for the ranked source colours and keep the dominant one.
