@@ -126,9 +126,10 @@ What `install.sh` does:
    ImageMagick, ...). If a batch install fails, it retries package by package
    and reports the failures at the end.
 2. Builds and installs i3lock-color 2.13.c.5 from `vendor/`. The stock `i3lock`
-   package is installed as a fallback and removed only after the i3lock-color
-   build succeeds, because `/usr/local/bin/i3lock` takes over. A failed build
-   never stops the install: it warns and carries on.
+   package stays installed as a fallback: `/usr/local/bin/i3lock` comes first
+   in `$PATH`, so i3lock-color is the one that runs. It also writes a plain
+   Debian PAM stack to `/etc/pam.d/i3lock`. A failed build never stops the
+   install: it warns and carries on.
 3. Installs the Tela icon theme and the fonts from `fonts/`.
 4. Deploys `.config`, `.local`, `.zshrc`, `.Xresources`, `.xprofile` and
    `.xsessionrc`. Replaced files are backed up to `~/.dotfiles-backup/<time>/`.
@@ -138,6 +139,11 @@ What `install.sh` does:
 
 Then log out and pick the **i3** session on the lightdm screen. The XFCE
 session is still there.
+
+Test the screen lock once before you rely on it: press `Alt+L` (or run `lock`)
+and unlock it with your password. Unlocking only depends on
+`/etc/pam.d/i3lock`; if the right password is rejected, see
+"the lock screen fails" below.
 
 ### Options
 
@@ -375,10 +381,27 @@ only one runs at a time. If you see duplicates, check `pgrep -a notifyd` and
 `pgrep -a dunst`.
 
 **The lock screen fails or shows a blank screen.**
-Use `/usr/local/bin/i3lock` (i3lock-color). `install.sh` installs the Debian
-`i3lock` package as a fallback and replaces it only after the i3lock-color
-build succeeds; `~/.local/bin/lock` passes the blur/clock flags.
-The PAM file is installed as `/etc/pam.d/i3lock`.
+Use `/usr/local/bin/i3lock` (i3lock-color). `install.sh` keeps the Debian
+`i3lock` package as a fallback and only writes the i3lock-color binary to
+`/usr/local/bin`; `~/.local/bin/lock` passes the blur/clock flags.
+
+If the correct password is rejected, check the PAM file — it must be the plain
+Debian stack, not upstream's `auth include login`:
+
+```sh
+cat /etc/pam.d/i3lock
+```
+
+```sh
+sudo tee /etc/pam.d/i3lock >/dev/null <<'EOF'
+auth       include      common-auth
+account    include      common-account
+session    include      common-session
+EOF
+```
+
+If the screen is already locked and nothing unlocks it: `Ctrl+Alt+F2`, log in
+on the TTY, run `pkill i3lock`, then `Ctrl+Alt+F7` to get back to X.
 
 **The wallpaper is missing.**
 `m3wal` only calls `feh` when `$DISPLAY` is set, so run it from a terminal

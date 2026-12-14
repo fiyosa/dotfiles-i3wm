@@ -242,16 +242,32 @@ build_i3lock_color() {
   }
   hash -r
 
-  # Only remove the stock package once i3lock-color is in place, so a failed
-  # build can never leave the system without a screen locker.
-  if [ "$DO_APT" -eq 1 ] && dpkg -s i3lock >/dev/null 2>&1; then
-    log "removing the stock i3lock package (i3lock-color takes its place)"
-    run sudo apt-get remove -y i3lock ||
-      warn "could not remove the stock i3lock package; /usr/local/bin still wins"
+  # Keep the stock i3lock package: /usr/local/bin comes before /usr/bin in
+  # $PATH, so i3lock-color wins while a plain locker stays available in case
+  # /usr/local/bin/i3lock ever disappears (restored image, botched upgrade).
+  if [ "$DO_APT" -eq 1 ] && ! dpkg -s i3lock >/dev/null 2>&1; then
+    warn "the stock i3lock package is missing; only the /usr/local copy exists"
   fi
 
   [ "$(command -v i3lock)" = "/usr/local/bin/i3lock" ] ||
     warn "another i3lock shadows /usr/local/bin/i3lock (check \$PATH)"
+
+  # Upstream ships a PAM file written for Arch/Gentoo: 'auth include login'
+  # drags the tty checks from /etc/pam.d/login (pam_securetty, pam_nologin,
+  # pam_access) into the screen locker, which can reject the right password.
+  # Write the plain Debian stack instead: only the user password is checked.
+  log "writing the PAM stack for i3lock (/etc/pam.d/i3lock)"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '+ sudo tee /etc/pam.d/i3lock <<< "auth include common-auth"\n'
+  else
+    sudo tee /etc/pam.d/i3lock >/dev/null <<'PAM'
+#%PAM-1.0
+# Installed by dotfiles-i3wm: password check for the i3lock-color lock screen.
+auth       include      common-auth
+account    include      common-account
+session    include      common-session
+PAM
+  fi
 }
 
 # --------------------------------------------------------------- icons/fonts
@@ -404,6 +420,9 @@ summary() {
 Backup of replaced files : $BACKUP_DIR
 Theme configuration      : ~/.config/m3-colors/m3-colors.conf
 Change wallpaper         : m3wal ~/Pictures/Wallpapers/<image>
+
+Test the screen lock now : run  lock  and unlock it with your password
+PAM for the locker       : /etc/pam.d/i3lock
 
 Log out and pick the "i3" session on the lightdm screen. The XFCE session
 stays installed and keeps working, in case you want to go back.
