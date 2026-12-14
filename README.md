@@ -158,6 +158,26 @@ and unlock it with your password. Unlocking only depends on
 
 ## Wallpaper theming
 
+There are two paths: change only the background, or recolor everything from the
+new image.
+
+### Wallpaper only
+
+`$mod+Shift+b` (the rofi selector) and every login use this path:
+
+```sh
+m3wal --wallpaper-only ~/Pictures/Wallpapers/forest.jpg
+```
+
+It applies `feh --bg-fill`, updates the `current_wallpaper` symlink, refreshes
+the downscaled `current-rofi.jpg` and stops. No seed is picked, no template is
+rendered, nothing is deployed and no hook runs, so the bar, terminal, GTK
+theme, dunst and rofi keep their current colours. The i3 config uses this mode
+at login whenever `~/.cache/m3-colors/colors.sh` already exists; a fresh
+install still runs the full pipeline once to create the first palette.
+
+### Full recolor
+
 Change the wallpaper and recolor the whole desktop:
 
 ```sh
@@ -204,8 +224,10 @@ The `variant` name is accepted for compatibility with the old matugen options;
 `tonal-spot`/`smart` = 1.0, `vibrant` = 1.4, `expressive` = 1.15,
 `neutral` = 0.3, `monochrome` = 0, `rainbow`/`fruit-salad` = 1.25).
 
-Useful flags: `--mode dark|light`, `--variant NAME`, `--config FILE`.
-The wallpaper selector in the bar (or `$mod+Shift+b`) runs the same command.
+Useful flags: `--mode dark|light`, `--variant NAME`, `--config FILE`, and
+`--wallpaper-only`. The wallpaper selector in the bar (or `$mod+Shift+b`) runs
+`m3wal --wallpaper-only`, so picking a new image does **not** recolor the bar or
+the terminal; run `m3wal <image>` from a terminal when you want a full recolor.
 
 ### The bar
 
@@ -252,7 +274,7 @@ written to `style-colors.conf` next to them by `m3wal`.
 | `$mod+b` | firefox-esr |
 | `$mod+Shift+f` | Dolphin |
 | `$mod+Shift+e` | power menu |
-| `$mod+Shift+b` | wallpaper selector |
+| `$mod+Shift+b` | wallpaper selector (wallpaper only, colours unchanged) |
 | `$mod+l` | lock screen |
 | `$mod+Shift+h` | keybinding help |
 | `Print` | screenshot (full) |

@@ -56,6 +56,7 @@ SELECTED=$(cat "$CACHE_DIR/rofi_list_cache" | rofi -dmenu -i \
 
 # --- Eksekusi WPG ---
 if [ -n "$SELECTED" ]; then
-    # Jalankan WPG
-    m3wal "$WALLPAPER_DIR/$SELECTED"
+    # Hanya ganti wallpaper: warna bar, terminal, dan GTK tidak ikut berubah.
+    # Untuk rekolor penuh, jalankan `m3wal <gambar>` dari terminal.
+    m3wal --wallpaper-only "$WALLPAPER_DIR/$SELECTED"
 fi

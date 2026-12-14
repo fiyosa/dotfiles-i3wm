@@ -7,15 +7,19 @@
 #
 # Usage:
 #   m3wal <wallpaper> [--mode auto|dark|light] [--variant NAME] [--config FILE]
+#   m3wal --wallpaper-only <wallpaper>
 #   m3wal --help
 #
 # The wallpaper must be an image file. The mode comes from m3-colors.conf
 # (dark by default; "auto" derives it from the image brightness).
+# With --wallpaper-only only the background changes; the palette (bar,
+# terminal, GTK, dunst, rofi) is left untouched.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE_DEFAULT="${XDG_CONFIG_HOME:-$HOME/.config}/m3-colors/m3-colors.conf"
 WALLPAPER=""
+WALLPAPER_ONLY=0
 MODE_OVERRIDE=""
 VARIANT_OVERRIDE=""
 CONFIG_FILE="$CONFIG_FILE_DEFAULT"
@@ -34,11 +38,14 @@ Options:
                            content, expressive, neutral, monochrome, rainbow,
                            fruit-salad, tonal-spot, smart; or "auto")
   --config FILE            Use a different m3-colors.conf
+  --wallpaper-only         Only set the wallpaper; keep the current palette
+                           (bar, terminal, GTK, dunst and rofi stay as they are)
   -h, --help               Show this help
 
 Examples:
   m3wal ~/Pictures/Wallpapers/forest.jpg
   m3wal ~/Pictures/Wallpapers/forest.jpg --mode light --variant vibrant
+  m3wal --wallpaper-only ~/Pictures/Wallpapers/forest.jpg
 EOF
 }
 
@@ -51,6 +58,7 @@ while (($#)); do
                    VARIANT_OVERRIDE="$2"; shift 2 ;;
         --config)  [[ $# -ge 2 ]] || die "--config needs a value"
                    CONFIG_FILE="$2"; shift 2 ;;
+        --wallpaper-only) WALLPAPER_ONLY=1; shift ;;
         -h|--help) usage; exit 0 ;;
         --) shift; break ;;
         -*) die "unknown option: $1 (try --help)" ;;
@@ -106,9 +114,6 @@ feature_on() { # key default
     [[ ${v,,} != "false" && ${v,,} != "no" && ${v,,} != "0" ]]
 }
 
-[[ -d $TEMPLATES_DIR ]] || die "templates directory not found: $TEMPLATES_DIR"
-mkdir -p "$CACHE_DIR" "$CONFIG_DIR"
-
 # ----------------------------------------------------------------- imagemagick --
 # ImageMagick 7 ships `magick`; Debian's ImageMagick 6 only has `convert`.
 IM_BIN=""
@@ -119,6 +124,34 @@ elif command -v convert >/dev/null 2>&1; then
 fi
 
 WALLPAPER="$(cd "$(dirname -- "$WALLPAPER")" && pwd)/$(basename -- "$WALLPAPER")"
+mkdir -p "$CACHE_DIR" "$CONFIG_DIR"
+
+# ------------------------------------------------------------ wallpaper only --
+# Swap the background and stop there: no seed, no templates, no deploy, no
+# hooks. Rotating wallpapers must not repaint the bar or the terminal.
+if (( WALLPAPER_ONLY )); then
+    if feature_on "Features.create_symlink" true; then
+        ln -sfn "$WALLPAPER" "$CONFIG_DIR/current_wallpaper"
+    fi
+    if feature_on "Features.set_wallpaper" true; then
+        if [[ -n ${DISPLAY:-} ]] && command -v feh >/dev/null 2>&1; then
+            feh --bg-fill "$WALLPAPER" || warn "feh failed"
+        else
+            warn "no DISPLAY or no feh: the wallpaper was not applied"
+        fi
+    fi
+    # The rofi menu and the lock screen use a downscaled copy.
+    if [[ -n $IM_BIN ]]; then
+        "$IM_BIN" "$WALLPAPER" -resize 800x -quality 100 \
+            "$CONFIG_DIR/current-rofi.jpg" 2>/dev/null ||
+            warn "could not refresh current-rofi.jpg"
+    fi
+    printf '%s\n' "$WALLPAPER" > "$CACHE_DIR/.wallpaper"
+    log "wallpaper only: the palette was left unchanged"
+    exit 0
+fi
+
+[[ -d $TEMPLATES_DIR ]] || die "templates directory not found: $TEMPLATES_DIR"
 
 img_stat() { # format colorspace
     [[ -n $IM_BIN ]] || return 0
