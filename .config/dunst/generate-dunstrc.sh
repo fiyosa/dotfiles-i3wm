@@ -1,6 +1,14 @@
 #!/bin/bash
 # Load warna dari script colors.sh
-source ~/.cache/m3-colors/colors.sh
+COLORS_SH="$HOME/.cache/m3-colors/colors.sh"
+if [[ ! -r $COLORS_SH ]]; then
+    # Belum pernah menjalankan m3wal (atau --skip-theme): jangan timpa dunstrc
+    # dengan warna kosong.
+    echo "generate-dunstrc.sh: $COLORS_SH not found, keeping the previous dunstrc" >&2
+    exit 0
+fi
+# shellcheck source=/dev/null
+source "$COLORS_SH"
 
 # Pastikan direktori config ada
 mkdir -p ~/.config/dunst
@@ -83,6 +91,13 @@ cat > ~/.config/dunst/dunstrc << EOF
     timeout = 0
 EOF
 
-# Restart dunst untuk menerapkan perubahan
-killall dunst
+# Terapkan warna baru. "dunstctl reload" tidak mematikan daemon, jadi tidak
+# balapan dengan m3wal-post.sh yang mungkin baru saja menyalakan dunst.
+if command -v dunstctl >/dev/null 2>&1 && dunstctl reload >/dev/null 2>&1; then
+    :
+elif pgrep -x dunst >/dev/null; then
+    killall dunst 2>/dev/null || true
+    sleep 0.2
+    setsid dunst >/dev/null 2>&1 &
+fi
 

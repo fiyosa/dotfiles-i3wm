@@ -162,12 +162,27 @@ install_packages() {
 }
 
 # ------------------------------------------------------------- vendored builds
+# extract <archive> <name> [keep]
+# keep=1 reuses a tree extracted from the same archive (same sha256), so a
+# rerun resumes an interrupted cargo build instead of recompiling everything.
 extract() {
-  local archive="$1" name="$2"
+  local archive="$1" name="$2" keep="${3:-0}"
+  local dir="$BUILD_DIR/$name" marker="$BUILD_DIR/$name/.source-sha256" sha
+  sha="$(sha256sum "$archive" | awk '{print $1}')"
+
   mkdir -p "$BUILD_DIR"
-  rm -rf "$BUILD_DIR/$name"
-  run mkdir -p "$BUILD_DIR/$name"
-  run tar -xzf "$archive" -C "$BUILD_DIR/$name"
+  if [ "$keep" -eq 1 ] && [ -d "$dir" ] && [ -r "$marker" ] &&
+     [ "$(cat "$marker")" = "$sha" ]; then
+    log "reusing the existing $name build tree (cargo resumes where it stopped)"
+    return 0
+  fi
+
+  rm -rf "$dir"
+  run mkdir -p "$dir"
+  run tar -xzf "$archive" -C "$dir"
+  if [ "$DRY_RUN" -eq 0 ]; then
+    printf '%s\n' "$sha" >"$marker"
+  fi
 }
 
 install_matugen() {
@@ -185,22 +200,36 @@ build_eww() {
   command -v cargo >/dev/null 2>&1 ||
     { warn "cargo missing, skipping Eww"; return 0; }
 
-  extract "$VENDOR_DIR/eww-0.6.0.tar.gz" eww
+  extract "$VENDOR_DIR/eww-0.6.0.tar.gz" eww 1
+  # eww 0.6.0 pins time 0.3.34, which does not compile with rustc >= 1.80
+  # (E0282 in time's format_description parser). The lock file also holds
+  # time 0.1.45 (via chrono), so the exact version must be part of -p.
+  local time_pin=(cargo update -p time@0.3.34 --precise 0.3.36)
   if [ "$DRY_RUN" -eq 1 ]; then
-    printf '+ (cd %s && cargo build --locked --release -p eww --no-default-features --features x11)\n' \
-      "$BUILD_DIR/eww/eww-0.6.0"
+    printf '+ (cd %s && %s && cargo build --locked --release -p eww --no-default-features --features x11)\n' \
+      "$BUILD_DIR/eww/eww-0.6.0" "${time_pin[*]}"
     printf '+ install -m 755 %s/target/release/eww %s/.local/bin/eww\n' \
       "$BUILD_DIR/eww/eww-0.6.0" "$HOME"
     return 0
   fi
 
+  local build_log="$BUILD_DIR/eww/build.log"
   (
+    set -o pipefail
     cd "$BUILD_DIR/eww/eww-0.6.0"
-    cargo build --locked --release -p eww --no-default-features --features x11
+    "${time_pin[@]}" ||
+      warn "could not pin time to 0.3.36; the build may fail on rustc >= 1.80"
+    cargo build --locked --release -p eww --no-default-features --features x11 2>&1 |
+      tee "$build_log"
   ) || {
     warn "the Eww build failed; the bar will be skipped"
-    warn "if pkg-config reports a missing dbusmenu-glib-0.4, install libdbusmenu-glib-dev and libdbusmenu-gtk3-dev"
-    warn "retry with: cd $BUILD_DIR/eww/eww-0.6.0 && cargo build --locked --release -p eww --no-default-features --features x11"
+    if grep -qi 'dbusmenu' "$build_log" 2>/dev/null; then
+      warn "pkg-config cannot find dbusmenu: install libdbusmenu-glib-dev and libdbusmenu-gtk3-dev"
+    else
+      tail -n 10 "$build_log" 2>/dev/null | sed 's/^/    /' >&2 || true
+    fi
+    warn "full build log: $build_log"
+    warn "retry with: cd $BUILD_DIR/eww/eww-0.6.0 && ${time_pin[*]} && cargo build --locked --release -p eww --no-default-features --features x11"
     return 0
   }
   mkdir -p "$HOME/.local/bin"

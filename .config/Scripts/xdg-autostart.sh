@@ -3,7 +3,8 @@
 #
 # Reads $XDG_CONFIG_HOME/autostart/*.desktop plus the same directories from
 # $XDG_CONFIG_DIRS and launches the entries that belong to the current desktop.
-# Supported keys: Type, Hidden, TryExec, OnlyShowIn, NotShowIn, Exec.
+# Supported keys: Type, Hidden, TryExec, OnlyShowIn, NotShowIn, Exec and
+# X-GNOME-Autostart-Delay (seconds, applied without blocking the other entries).
 # Files are de-duplicated by basename (the first directory wins), which is the
 # overrides behaviour the XDG spec asks for.
 
@@ -42,7 +43,7 @@ sanitize_exec() {
 
 launch_desktop_file() {
     local file="$1" line key value section="" exec_line="" try_exec=""
-    local hidden="" only_show="" not_show="" type="Application"
+    local hidden="" only_show="" not_show="" type="Application" delay=""
 
     while IFS= read -r line || [[ -n $line ]]; do
         line="${line%$'\r'}"
@@ -62,6 +63,7 @@ launch_desktop_file() {
             TryExec) try_exec="$value" ;;
             OnlyShowIn) only_show="$value" ;;
             NotShowIn) not_show="$value" ;;
+            X-GNOME-Autostart-Delay) delay="$value" ;;
             Exec) exec_line="$value" ;;
         esac
     done < "$file"
@@ -89,6 +91,17 @@ launch_desktop_file() {
     local cmd
     cmd="$(sanitize_exec "$exec_line")"
     [[ -n $cmd ]] || return 0
+
+    # X-GNOME-Autostart-Delay: sleep in the background so one slow entry does
+    # not hold up the rest.
+    if [[ $delay =~ ^[0-9]+$ ]] && (( delay > 0 )); then
+        if command -v setsid >/dev/null 2>&1; then
+            setsid sh -c "sleep $delay; $cmd" >/dev/null 2>&1 &
+        else
+            sh -c "sleep $delay; $cmd" >/dev/null 2>&1 &
+        fi
+        return 0
+    fi
 
     if command -v setsid >/dev/null 2>&1; then
         setsid sh -c "$cmd" >/dev/null 2>&1 &

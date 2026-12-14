@@ -279,6 +279,21 @@ eww logs
 If `eww` is missing, rerun `./install.sh --skip-apt` (it needs `cargo`;
 Debian's `rustc` 1.85 is enough).
 
+**The Eww build fails with `error[E0282]` and `time 0.3.34`.**
+Eww 0.6.0 locks `time 0.3.34`, which no longer compiles on `rustc >= 1.80`.
+The installer already bumps it, but you can do it by hand:
+
+```sh
+cd ~/.cache/dotfiles-build/eww/eww-0.6.0
+cargo update -p time@0.3.34 --precise 0.3.36
+cargo build --locked --release -p eww --no-default-features --features x11
+install -m 755 target/release/eww ~/.local/bin/eww
+```
+
+The exact version in `-p time@0.3.34` matters: the lock file also contains
+`time 0.1.45` (pulled in by `chrono`), so plain `-p time` is ambiguous. The
+build log is kept at `~/.cache/dotfiles-build/eww/build.log`.
+
 **Colors look wrong or files are missing.**
 Run `m3wal ~/Pictures/Wallpapers/<image>` in a terminal and read the warnings.
 `matugen`, `jq` and ImageMagick (`magick`) must be in `$PATH`. The generated
