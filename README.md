@@ -68,6 +68,34 @@ exit
 
 Log out and back in so the new group applies.
 
+## Before you install
+
+The XFCE live ISO does not include everything needed to *fetch* the
+repository, so do this once, in a terminal inside the XFCE session:
+
+1. Make sure `sudo` works (`sudo -v`). If it is missing, follow the short
+   `su -` recipe above.
+2. Install the tools for the clone and the downloads:
+
+   ```sh
+   sudo apt update
+   sudo apt install -y git curl ca-certificates
+   sudo apt full-upgrade -y     # optional, recommended on a fresh install
+   ```
+
+3. Check the machine can handle the build:
+
+   ```sh
+   df -h ~        # at least 3 GiB free (apt + cargo target/)
+   free -h        # at least 2 GiB RAM+swap for the Eww build
+   curl -sI https://deb.debian.org | head -n1
+   curl -sI https://static.crates.io | head -n1
+   ls /usr/share/xsessions/     # xfce.desktop keeps the fallback session
+   ```
+
+Run the install from the graphical session, not a TTY: the final wallpaper
+step uses `feh` and needs `$DISPLAY`.
+
 ## Install
 
 ```sh
@@ -77,6 +105,9 @@ cd ~/dotfiles-i3wm
 ./install.sh --dry-run     # optional: print every command
 ./install.sh
 ```
+
+Without git, download the ZIP from GitHub and extract it to
+`~/dotfiles-i3wm`; `install.sh` works the same, only `./sync.sh` needs `.git`.
 
 What `install.sh` does:
 
