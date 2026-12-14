@@ -26,7 +26,7 @@ FAILED_PKGS=()
 
 # Packages used at runtime.
 BASE_PKGS=(
-  git curl rsync jq bc unzip
+  git curl rsync jq bc unzip vim
   i3 i3lock rofi picom feh dunst alacritty
   maim xclip xdotool xss-lock
   brightnessctl pamixer playerctl mpc pulseaudio-utils alsa-utils

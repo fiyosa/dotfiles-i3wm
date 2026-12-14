@@ -6,9 +6,12 @@ typeset -U path
 path=("$HOME/.local/bin" $path)
 export PATH
 
-: ${EDITOR:=nvim}
+# vim is the default editor for `crontab -e`, `git commit`, `$EDITOR`, ...
+# `vi` is already vim thanks to the Debian `vim` package alternatives.
+: ${EDITOR:=vim}
+: ${VISUAL:=$EDITOR}
 : ${PAGER:=less}
-export EDITOR PAGER
+export EDITOR VISUAL PAGER
 
 # Debian ships dircolors with coreutils; use it for `ls` colors.
 if command -v dircolors >/dev/null 2>&1; then

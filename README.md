@@ -156,8 +156,8 @@ m3wal ~/Pictures/Wallpapers/forest.jpg
 
 `m3wal` is a bash script in `~/.local/bin`. It
 
-1. picks dark/light mode automatically from the image brightness (or from
-   `~/.config/m3-colors/m3-colors.conf`),
+1. uses dark mode by default (`mode = dark`); set `mode = auto` in the config
+   to pick dark/light from the image brightness,
 2. asks matugen for a Material 3 palette,
 3. builds the 49 color roles plus terminal colors, `rgb`/`hypr` variants and a
    few compatibility keys (`m3background`, `m3onBackground`, `source_color`,
@@ -172,7 +172,7 @@ Configuration lives in `~/.config/m3-colors/m3-colors.conf`:
 
 | Key | Meaning |
 | --- | --- |
-| `mode` | `auto`, `dark` or `light` |
+| `mode` | `dark` (default), `auto` or `light` |
 | `variant` | matugen scheme: `fidelity`, `content`, `vibrant`, `expressive`, `neutral`, `monochrome`, `rainbow`, `tonal-spot`, `fruit-salad`, `smart`, or `auto` |
 | `brightness_threshold` | 0–255; images at or below it use dark mode |
 | `templates_dir` | template directory (relative to `~/.config/m3-colors`) |
@@ -244,6 +244,10 @@ y --help          # everything else
 
 The wrapper lives in `~/.zshrc` and uses yazi's `--cwd-file`. Yazi's own
 settings are in `~/.config/yazi/yazi.toml`; `show_hidden` is enabled there.
+
+`$EDITOR` and `$VISUAL` default to vim (the Debian `vim` package is installed,
+so `vi` is full vim too). `i3rc` and `m3rc` open the i3 and theme configs in it.
+Set `EDITOR` in `~/.zshrc` (or an earlier profile) to override it.
 
 ## Syncing changes back
 
