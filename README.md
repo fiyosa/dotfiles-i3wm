@@ -419,6 +419,19 @@ flickering again, set `opacity = 1.0` (or `0.90`) in
 pkill picom; sleep 0.5; picom &
 ```
 
+**Window borders are square, jagged, or the focus ring is hard to see.**
+i3 draws its own 3px border; the rounded corners come from picom
+(`corner-radius = 8`) and are only applied to the outer frame. The focus ring
+is a static cyan (`#4DD0E1`, `$border_focus` in `~/.config/i3/config`) and the
+unfocused border a dark grey (`#3C4043`) — both are deliberately independent
+of the wallpaper palette.
+
+`detect-rounded-corners` is off because letting picom guess the shape makes the
+frame corners look rough on xrender. After changing `~/.config/picom/picom.conf`
+restart picom (command above), then `i3-msg reload` for the border colours. If
+the corners still look thin, lower `corner-radius` to 6 rather than raising it.
+Do not enable shadows, blur, fading, or animations on `llvmpipe`.
+
 
 XFCE starts `xfce4-notifyd`; i3 starts `dunst`. They are separate sessions, so
 only one runs at a time. If you see duplicates, check `pgrep -a notifyd` and

@@ -3,7 +3,7 @@
 # Please see https://i3wm.org/docs/userguide.html for a complete reference!
 
 # Border configuration
-set $thick 2
+set $thick 3
 
 # DEFAULT BORDER
 for_window [class="^.*"] border pixel $thick
@@ -18,8 +18,9 @@ for_window [class="st"] border pixel $thick
 
 workspace_auto_back_and_forth no
 focus_follows_mouse yes
-smart_borders on
-smart_borders no_gaps
+# "off" means: never hide the border. The focus ring is the main cue for a
+# keyboard-driven setup, so keep it visible even for a single window.
+smart_borders off
 
 # FLOATING APPLICATIONS
 for_window [instance="FL64.exe"] floating enable
@@ -37,18 +38,23 @@ for_window [class="Audacious"] floating enable, resize set 550 410, move positio
 for_window [class="Virt-manager" title="on QEMU/KVM"] resize set 1000
 set $mod Mod1
 
-set_from_resource $fg i3wm.m3onSurfaceVariant #f0f0f0
-set_from_resource $bg i3wm.m3outlineVariant #f0f0f0
-set_from_resource $ac i3wm.m3primary          #89b4fa
+# Window border colours. These are intentionally static: the wallpaper palette
+# (m3wal) does not generate i3wm.* X resources, so set_from_resource would only
+# ever fall back to its hardcoded default. The cyan focus ring must stay the
+# same no matter which wallpaper is active.
+set $border_focus    #4DD0E1
+set $border_inactive #3C4043
+set $border_urgent   #EF5350
+set $fg              #F0F0F0
 
-# class                 border  backgr. text indicator child_border
-client.focused          $ac     $ac     $fg  $ac       $ac
-client.focused_inactive $bg     $bg     $fg  $bg       $bg
-client.unfocused        $bg     $bg     $fg  $bg       $bg
-client.urgent           $bg     $bg     $fg  $bg       $bg
-client.placeholder      $bg     $bg     $fg  $bg       $bg
+# class                 border            background        text   indicator         child_border
+client.focused          $border_focus    $border_focus    $fg   $border_focus    $border_focus
+client.focused_inactive $border_inactive $border_inactive $fg   $border_inactive $border_inactive
+client.unfocused        $border_inactive $border_inactive $fg   $border_inactive $border_inactive
+client.urgent           $border_urgent   $border_urgent   $fg   $border_urgent   $border_urgent
+client.placeholder      $border_inactive $border_inactive $fg   $border_inactive $border_inactive
 
-client.background       $bg
+client.background       $border_inactive
 
 gaps inner 10
 gaps outer 0 
