@@ -31,7 +31,7 @@ BASE_PKGS=(
   maim xclip xdotool xss-lock
   brightnessctl pamixer playerctl mpc pulseaudio-utils alsa-utils
   x11-utils x11-xserver-utils x11-xkb-utils xsettingsd
-  psmisc redshift
+  psmisc redshift file
   imagemagick inotify-tools libnotify-bin zenity librsvg2-common pciutils
   network-manager network-manager-gnome bluez rfkill
   firefox-esr
@@ -206,6 +206,27 @@ build_eww() {
   mkdir -p "$HOME/.local/bin"
   install -m 755 "$BUILD_DIR/eww/eww-0.6.0/target/release/eww" "$HOME/.local/bin/eww"
   "$HOME/.local/bin/eww" --version | sed 's/^/    /'
+}
+
+install_yazi() {
+  local archive="$VENDOR_DIR/yazi-26.9.1-x86_64-unknown-linux-musl.zip"
+  local dir="$BUILD_DIR/yazi"
+  local src="$dir/yazi-x86_64-unknown-linux-musl"
+
+  if [ ! -f "$archive" ]; then
+    warn "vendored yazi archive not found: $archive"
+    return 0
+  fi
+  log "installing yazi 26.9.1 (vendored musl binary)"
+
+  run rm -rf "$dir"
+  run mkdir -p "$dir" "$HOME/.local/bin"
+  run unzip -q -o "$archive" -d "$dir"
+  run install -m 755 "$src/ya" "$src/yazi" "$HOME/.local/bin"
+
+  if [ "$DRY_RUN" -eq 0 ]; then
+    "$HOME/.local/bin/yazi" --version | sed 's/^/    /'
+  fi
 }
 
 build_i3lock_color() {
@@ -421,6 +442,7 @@ main() {
     build_i3lock_color
     build_eww
   fi
+  install_yazi
   install_tela
   install_vendored_fonts
   deploy_dotfiles

@@ -1,0 +1,5 @@
+# ~/.config/yazi/yazi.toml — yazi file manager configuration.
+# The binary (ya + yazi) is installed from vendor/ by install.sh.
+
+[mgr]
+show_hidden = true

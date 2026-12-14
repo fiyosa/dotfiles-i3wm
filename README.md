@@ -9,7 +9,7 @@ second session, so you can always fall back to XFCE if something breaks.
 
 ```
 .
-├── .config/          ~/.config contents (i3, eww, rofi, dunst, picom, ...)
+├── .config/          ~/.config contents (i3, eww, rofi, dunst, picom, yazi, ...)
 ├── .local/           ~/.local/bin (m3wal, lock) and the FlatColor GTK theme
 ├── .Xresources       base Xft/font resources
 ├── .xprofile         PATH + Qt platform theme (display-manager sessions)
@@ -17,7 +17,7 @@ second session, so you can always fall back to XFCE if something breaks.
 ├── .zshrc            zsh configuration (prompt from starship)
 ├── fonts/            vendored Nerd Fonts and UI fonts
 ├── Wallpapers/       wallpapers copied to ~/Pictures/Wallpapers
-├── vendor/           source tarballs used for offline-ish builds
+├── vendor/           source tarballs and binaries used for offline installs
 ├── install.sh        install everything on a fresh Debian 13
 └── sync.sh           copy the live configuration back into this repository
 ```
@@ -32,6 +32,7 @@ second session, so you can always fall back to XFCE if something breaks.
 | Compositor | picom |
 | Notifications | dunst (colors generated from the wallpaper) |
 | Terminal | alacritty |
+| File manager (TUI) | yazi (`ya` + `yazi`, vendored musl build) |
 | Wallpaper | feh |
 | Color engine | matugen 4.2.0 (Rust) driven by `m3wal` (bash + jq + awk) |
 | GTK | FlatColor theme, recolored per wallpaper |
@@ -116,18 +117,20 @@ What `install.sh` does:
    fonts, ImageMagick, ...). If a batch install fails, it retries package by
    package and reports the failures at the end.
 2. Installs the vendored matugen binary into `~/.local/bin`.
-3. Builds and installs Eww (from the vendored 0.6.0 release tarball; upstream
+3. Installs yazi 26.9.1 (`ya` and `yazi`, the vendored musl build from
+   `vendor/`) into `~/.local/bin`. Yazi is not in the Debian archive.
+4. Builds and installs Eww (from the vendored 0.6.0 release tarball; upstream
    never bumped the crate version, so `eww --version` prints 0.5.0) and
    i3lock-color 2.13.c.5. The stock `i3lock` package is installed as a fallback
    and removed only after the i3lock-color build succeeds, because
    `/usr/local/bin/i3lock` takes over. Failed builds never stop the install:
    it warns and carries on.
-4. Installs the Tela icon theme and the fonts from `fonts/`.
-5. Deploys `.config`, `.local`, `.zshrc`, `.Xresources`, `.xprofile` and
+5. Installs the Tela icon theme and the fonts from `fonts/`.
+6. Deploys `.config`, `.local`, `.zshrc`, `.Xresources`, `.xprofile` and
    `.xsessionrc`. Replaced files are backed up to `~/.dotfiles-backup/<time>/`.
-6. Copies `Wallpapers/` to `~/Pictures/Wallpapers`, sets Dolphin and Firefox as
+7. Copies `Wallpapers/` to `~/Pictures/Wallpapers`, sets Dolphin and Firefox as
    defaults, and changes the login shell to zsh.
-7. Generates the first Material 3 theme from a wallpaper with `m3wal`.
+8. Generates the first Material 3 theme from a wallpaper with `m3wal`.
 
 Then log out and pick the **i3** session on the lightdm screen. The XFCE
 session is still there.
@@ -227,6 +230,20 @@ Workspace names and dock behavior are configured in
 `~/.config/i3/config-dotfiles` (`MAX_WORKSPACES`, `ICON_THEME`, `DOCK_ENABLED`,
 `MAX_DOCK_APPS`). Dock entries are desktop-file IDs in
 `~/.config/eww/apps.json` (Alacritty, Dolphin, Firefox ESR by default).
+
+### Shell helpers
+
+`y` opens [yazi](https://yazi-rs.github.io/) and, after you quit it, changes
+the shell's directory to the one you were browsing:
+
+```sh
+y                 # start in the current directory
+y ~/Pictures      # start somewhere else
+y --help          # everything else
+```
+
+The wrapper lives in `~/.zshrc` and uses yazi's `--cwd-file`. Yazi's own
+settings are in `~/.config/yazi/yazi.toml`; `show_hidden` is enabled there.
 
 ## Syncing changes back
 

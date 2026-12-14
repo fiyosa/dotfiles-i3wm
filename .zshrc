@@ -74,6 +74,19 @@ alias theme='m3wal'
 alias dots='cd "${DOTFILES_DIR:-$HOME/dotfiles}"'
 alias reload-i3='i3-msg reload'
 
+# ---------------------------------------------------------------------- yazi
+# `y` opens yazi and, on exit, changes the shell's directory to the one yazi
+# was last in (yazi writes it to the file passed with --cwd-file).
+function y() {
+    local tmp cwd
+    tmp=$(mktemp -t "yazi-cwd.XXXXXX") || return 1
+    yazi "$@" --cwd-file="$tmp"
+    if cwd=$(cat -- "$tmp" 2>/dev/null) && [[ -n "$cwd" && "$cwd" != "$PWD" ]]; then
+        cd -- "$cwd" || echo "Failed to change directory" >&2
+    fi
+    rm -f -- "$tmp"
+}
+
 # ------------------------------------------------------------------- programs
 # fastfetch only when it exists (it is an optional package).
 if command -v fastfetch >/dev/null 2>&1 && [[ -o interactive ]] && [[ -z ${NO_FASTFETCH:-} ]]; then
