@@ -274,7 +274,10 @@ listens to i3 window events and sets the split direction from the focused
 window's shape: wider than tall gets `split h`, taller than wide gets `split v`.
 Opening windows then produces the spiral ("fibonacci") layout.
 
-The daemon is started with i3 by `.config/i3/autostart.sh`. Manual `Alt+h` /
+The daemon is started with i3 by `.config/i3/autostart.sh` (which restarts it on
+every reload, so there is never more than one copy). It reconnects by itself
+when i3 restarts (`Alt+Shift+R`), and exits with `cannot reach i3
+(DISPLAY=unset)` if it is started outside the X session. Manual `Alt+h` /
 `Alt+v` still work, but the next focus change may set the direction again. To
 stop it for the current session:
 
@@ -287,6 +290,12 @@ To test it by hand (prints the decisions with `AUTOTILING_DEBUG=1`):
 ```sh
 ~/.config/Scripts/autotiling.sh --once
 AUTOTILING_DEBUG=1 ~/.config/Scripts/autotiling.sh
+```
+
+From SSH, pass the display explicitly; without it `i3-msg` cannot reach i3:
+
+```sh
+DISPLAY=:0 ~/.config/Scripts/autotiling.sh &
 ```
 
 ### Shell helpers
@@ -367,8 +376,9 @@ cache with `gtk-update-icon-cache -f -t ~/.local/share/icons/Tela`.
 **Terminal windows flicker and sometimes go blank.**
 This is picom fighting the software renderer (VMware uses `llvmpipe`). The
 shipped config already avoids it: `use-damage = false`, no blur, no fading and
-no animations, and alacritty is opaque. If you enable any of them on real
-hardware, keep `use-damage = false` first. To restart picom after editing
+no animations. Alacritty ships translucent (`opacity = 0.85`); if the VM starts
+flickering again, set `opacity = 1.0` (or `0.90`) in
+`~/.config/alacritty/alacritty.toml` first. To restart picom after editing
 `~/.config/picom/picom.conf`:
 
 ```sh
