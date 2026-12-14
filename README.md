@@ -14,7 +14,7 @@ second session, so you can always fall back to XFCE if something breaks.
 ├── .Xresources       base Xft/font resources
 ├── .xprofile         PATH + Qt platform theme (display-manager sessions)
 ├── .xsessionrc       same variables for Debian's /etc/X11/Xsession
-├── .zshrc            dependency-free zsh configuration
+├── .zshrc            zsh configuration (prompt from starship)
 ├── fonts/            vendored Nerd Fonts and UI fonts
 ├── Wallpapers/       wallpapers copied to ~/Pictures/Wallpapers
 ├── vendor/           source tarballs used for offline-ish builds
@@ -38,6 +38,7 @@ second session, so you can always fall back to XFCE if something breaks.
 | Icons | Tela (standard, light, dark) |
 | Qt | qt5ct / qt6ct with generated `style-colors.conf` palettes |
 | Shell | zsh |
+| Prompt | starship (`~/.config/starship.toml`) |
 | Lock screen | i3lock-color (built from `vendor/`, installed to `/usr/local/bin`) |
 | Browser | Debian `firefox-esr` (no third-party repository) |
 
@@ -117,8 +118,10 @@ What `install.sh` does:
 2. Installs the vendored matugen binary into `~/.local/bin`.
 3. Builds and installs Eww (from the vendored 0.6.0 release tarball; upstream
    never bumped the crate version, so `eww --version` prints 0.5.0) and
-   i3lock-color 2.13.c.5. The stock `i3lock` package is removed if present,
-   because `/usr/local/bin/i3lock` takes over.
+   i3lock-color 2.13.c.5. The stock `i3lock` package is installed as a fallback
+   and removed only after the i3lock-color build succeeds, because
+   `/usr/local/bin/i3lock` takes over. Failed builds never stop the install:
+   it warns and carries on.
 4. Installs the Tela icon theme and the fonts from `fonts/`.
 5. Deploys `.config`, `.local`, `.zshrc`, `.Xresources`, `.xprofile` and
    `.xsessionrc`. Replaced files are backed up to `~/.dotfiles-backup/<time>/`.
@@ -279,9 +282,23 @@ only one runs at a time. If you see duplicates, check `pgrep -a notifyd` and
 `pgrep -a dunst`.
 
 **The lock screen fails or shows a blank screen.**
-Use `/usr/local/bin/i3lock` (i3lock-color). `install.sh` builds it and removes
-the Debian `i3lock` package; `~/.local/bin/lock` passes the blur/clock flags.
+Use `/usr/local/bin/i3lock` (i3lock-color). `install.sh` installs the Debian
+`i3lock` package as a fallback and replaces it only after the i3lock-color
+build succeeds; `~/.local/bin/lock` passes the blur/clock flags.
 The PAM file is installed as `/etc/pam.d/i3lock`.
+
+**The wallpaper is missing.**
+`m3wal` only calls `feh` when `$DISPLAY` is set, so run it from a terminal
+inside the session, not from a TTY:
+
+```sh
+m3wal ~/Pictures/Wallpapers/celestia.jpg
+```
+
+On every i3 start `~/.config/i3/autostart.sh` replays `~/.fehbg`; when that
+file does not exist yet it applies the first image in `~/Pictures/Wallpapers`
+instead. A black screen after ~10 minutes idle is the `xset s 600 600` screen
+blank (paired with `xss-lock`), not a missing wallpaper.
 
 **Brightness keys do nothing.**
 `brightnessctl` needs a local seat (logind). Test it directly:

@@ -221,13 +221,17 @@ add_color() { # name hex
 }
 
 # matugen 4.x stores every role as {dark, light, default}; --old-json-output
-# only unwraps the {"color": ...} leaves, so .default is the hex string we want.
+# only unwraps the {"color": ...} leaves, so .default is already the hex string.
+# The `?` matters: `//` does not swallow errors, so `.default.color` on a string
+# would abort the whole query ("Cannot index string with string \"color\"") and
+# leave us without a palette. With `?` the failed lookup yields empty and the
+# fallbacks take over, which keeps both output formats working.
 while IFS=$'\t' read -r role value; do
     [[ -n $role && -n $value ]] || continue
     COLORS["$role"]="$value"
     add_color "m3$(camelize "$role")" "$value"
 done < <(jq -r '.colors | to_entries[]
-                 | "\(.key)\t\(.value.default.color // .value.default // .value)"' <<<"$RAW_JSON")
+                 | "\(.key)\t\(.value.default.color? // .value.default? // .value)"' <<<"$RAW_JSON")
 
 [[ -n ${COLORS[surface]:-} ]] || die "palette is missing the surface role"
 if [[ -z ${MAP[m3surface]:-} || -z ${MAP[m3onSurface]:-} ]]; then
@@ -250,7 +254,8 @@ if grep -qs '{{source_color}}' "$TEMPLATES_DIR"/*.template; then
                   head -n 1 || true)"
 fi
 if [[ -z $SOURCE_COLOR ]]; then
-    SOURCE_COLOR="$(jq -r '.palettes.primary["40"] // empty' <<<"$RAW_JSON" 2>/dev/null || true)"
+    SOURCE_COLOR="$(jq -r '(.palettes.primary["40"] | if type == "object" then .color else . end) // empty' \
+                          <<<"$RAW_JSON" 2>/dev/null || true)"
 fi
 [[ -n $SOURCE_COLOR ]] || SOURCE_COLOR="#000000"
 

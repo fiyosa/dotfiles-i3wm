@@ -241,8 +241,8 @@ exec --no-startup-id xss-lock -- lock
 # Jalankan aplikasi autostart XDG (pengganti dex, tanpa Python)
 exec --no-startup-id ~/.config/Scripts/xdg-autostart.sh
 
-# Terapkan ulang tema dari wallpaper terakhir (dilewati bila belum ada)
-exec --no-startup-id sh -c 'f=$HOME/.config/m3-colors/current_wallpaper; wp=$(readlink -f "$f" 2>/dev/null); [ -r "$wp" ] && exec m3wal "$wp"'
+# Terapkan ulang tema dari wallpaper terakhir (fallback ke wallpaper pertama)
+exec --no-startup-id sh -c 'f=$HOME/.config/m3-colors/current_wallpaper; wp=$(readlink -f "$f" 2>/dev/null); if [ ! -r "$wp" ]; then wp=$(find "$HOME/Pictures/Wallpapers" -maxdepth 1 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" \) 2>/dev/null | sort | head -n 1); fi; [ -r "$wp" ] && exec m3wal "$wp"'
 
 # Autostart
 exec_always --no-startup-id ~/.config/i3/autostart.sh

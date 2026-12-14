@@ -17,8 +17,18 @@ fi
 pgrep -x dunst >/dev/null || dunst &
 sleep 0.3
 
-# 3. Wallpaper (feh --bg-fill written by m3wal)
-[[ -x ~/.fehbg ]] && ~/.fehbg &
+# 3. Wallpaper (feh --bg-fill written by m3wal; fall back to the first file
+#    so a fresh install without ~/.fehbg still gets a wallpaper)
+if [[ -x ~/.fehbg ]]; then
+    ~/.fehbg &
+elif command -v feh >/dev/null 2>&1; then
+    wallpaper="$(find "$HOME/Pictures/Wallpapers" -maxdepth 1 -type f \
+        \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \) 2>/dev/null |
+        sort | head -n 1)"
+    if [[ -n $wallpaper ]]; then
+        feh --bg-fill "$wallpaper" &
+    fi
+fi
 
 # 4. Compositor
 killall -q picom compton xcompmgr 2>/dev/null

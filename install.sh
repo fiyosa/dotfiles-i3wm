@@ -27,7 +27,7 @@ FAILED_PKGS=()
 # Packages used at runtime.
 BASE_PKGS=(
   git curl rsync jq bc unzip
-  i3 rofi picom feh dunst alacritty
+  i3 i3lock rofi picom feh dunst alacritty
   maim xclip xdotool xss-lock
   brightnessctl pamixer playerctl mpc pulseaudio-utils alsa-utils
   x11-utils x11-xserver-utils x11-xkb-utils xsettingsd
@@ -38,7 +38,7 @@ BASE_PKGS=(
   dolphin kio-extras ark kde-cli-tools qt5ct qt6ct
   xdg-utils xdg-desktop-portal-gtk qt6-wayland
   fastfetch lm-sensors libgtk-3-bin
-  zsh
+  zsh starship
 )
 
 # Fonts available in Debian. The Nerd Fonts are vendored in ./fonts.
@@ -53,7 +53,7 @@ BUILD_PKGS=(
   build-essential pkg-config autoconf automake libtool
   rustc cargo libgtk-3-bin
   libgtk-3-dev libpango1.0-dev libgdk-pixbuf-2.0-dev libglib2.0-dev
-  libcairo2-dev
+  libcairo2-dev libdbusmenu-glib-dev libdbusmenu-gtk3-dev
   libxcb1-dev libxcb-composite0-dev libxcb-randr0-dev libxcb-xinerama0-dev
   libxcb-image0-dev libxcb-util-dev libxcb-xkb-dev libxcb-xrm-dev libxcb-dpms0-dev
   libxkbcommon-dev libxkbcommon-x11-dev
@@ -199,6 +199,7 @@ build_eww() {
     cargo build --locked --release -p eww --no-default-features --features x11
   ) || {
     warn "the Eww build failed; the bar will be skipped"
+    warn "if pkg-config reports a missing dbusmenu-glib-0.4, install libdbusmenu-glib-dev and libdbusmenu-gtk3-dev"
     warn "retry with: cd $BUILD_DIR/eww/eww-0.6.0 && cargo build --locked --release -p eww --no-default-features --features x11"
     return 0
   }
@@ -208,25 +209,34 @@ build_eww() {
 }
 
 build_i3lock_color() {
+  local src="$BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5"
   log "building i3lock-color 2.13.c.5 from vendor/i3lock-color-2.13.c.5.tar.gz"
 
   extract "$VENDOR_DIR/i3lock-color-2.13.c.5.tar.gz" i3lock-color
   if [ "$DRY_RUN" -eq 1 ]; then
+    printf '+ sed -i /^AX_ENABLE_BUILDDIR$/d %s/configure.ac\n' "$src"
     printf '+ (cd %s && autoreconf -fiv && ./configure --prefix=/usr/local --sysconfdir=/etc && make -j%s)\n' \
-      "$BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5" "$(nproc)"
-    printf '+ sudo make -C %s install\n' "$BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5"
+      "$src" "$(nproc)"
+    printf '+ sudo make -C %s install\n' "$src"
     return 0
   fi
 
+  # i3lock-color calls AX_ENABLE_BUILDDIR, which makes configure move the build
+  # into an <host>/ subdir and write a stub Makefile in the source tree. With
+  # automake >= 1.16 that stub has a broken all-configured target, so make dies
+  # with "No rule to make target 'all-configured'". Dropping the macro gives a
+  # plain in-tree build; AX_EXTEND_SRCDIR still works on its own.
+  sed -i '/^AX_ENABLE_BUILDDIR$/d' "$src/configure.ac"
+
   (
-    cd "$BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5"
+    cd "$src"
     autoreconf -fiv
     ./configure --prefix=/usr/local --sysconfdir=/etc
     make -j"$(nproc)"
     sudo make install
   ) || {
-    warn "the i3lock-color build failed; keeping the stock i3lock (if installed)"
-    warn "retry with: cd $BUILD_DIR/i3lock-color/i3lock-color-2.13.c.5 && autoreconf -fiv && ./configure --prefix=/usr/local && make && sudo make install"
+    warn "the i3lock-color build failed; keeping the stock i3lock package"
+    warn "retry with: cd $src && sed -i '/^AX_ENABLE_BUILDDIR\$/d' configure.ac && autoreconf -fiv && ./configure --prefix=/usr/local --sysconfdir=/etc && make && sudo make install"
     return 0
   }
   hash -r

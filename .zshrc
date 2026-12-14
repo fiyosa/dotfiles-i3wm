@@ -49,13 +49,14 @@ zstyle ':completion:*' group-name ''
 zstyle ':completion:*:descriptions' format '%F{yellow}%d%f'
 
 # --------------------------------------------------------------------- prompt
-autoload -Uz vcs_info
-zstyle ':vcs_info:git:*' formats ' (%b)'
-zstyle ':vcs_info:git:*' actionformats ' (%b|%a)'
-precmd() { vcs_info; }
+# Starship draws the prompt using the layout in ~/.config/starship.toml.
+# The env_var module prints STARSHIP_HOST; change it (or drop the export) if
+# you do not want a fixed host label.
+export STARSHIP_HOST="8.222.234.152"
 
-PROMPT='%F{cyan}%n@%m%f %F{blue}%~%f%F{magenta}${vcs_info_msg_0_}%f %# '
-RPROMPT='%F{8}%*%f'
+if command -v starship >/dev/null 2>&1; then
+    eval "$(starship init zsh)"
+fi
 
 # -------------------------------------------------------------------- aliases
 alias ls='ls --color=auto'
