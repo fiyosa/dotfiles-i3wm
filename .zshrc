@@ -1,9 +1,12 @@
 # ~/.zshrc — zsh configuration for this i3wm setup.
-# Deliberately dependency free: no oh-my-zsh, no plugins to install.
+# No oh-my-zsh and no plugin manager: the plugins come from Debian packages and
+# are only sourced when they happen to be installed.
 
 # ---------------------------------------------------------------- environment
 typeset -U path
 path=("$HOME/.local/bin" $path)
+# Debian's /etc/profile leaves the sbin directories out of a normal user's PATH.
+path+=(/usr/local/sbin /usr/sbin /sbin)
 export PATH
 
 # vim is the default editor for `crontab -e`, `git commit`, `$EDITOR`, ...
@@ -51,6 +54,20 @@ zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
 zstyle ':completion:*' group-name ''
 zstyle ':completion:*:descriptions' format '%F{yellow}%d%f'
 
+# --------------------------------------------------------------- key bindings
+bindkey '^[[1;5C' forward-word      # Ctrl+Right
+bindkey '^[[1;5D' backward-word     # Ctrl+Left
+bindkey '^[OC' forward-char         # Right (application mode)
+bindkey '^[OD' backward-char        # Left (application mode)
+bindkey '^[[1~' beginning-of-line   # Home
+bindkey '^[[4~' end-of-line         # End
+
+# ------------------------------------------------------------------------ fzf
+# Ctrl+R history, Ctrl+T files, Alt+C cd; `**` + Tab expands paths.
+if command -v fzf >/dev/null 2>&1 && fzf --zsh >/dev/null 2>&1; then
+    source <(fzf --zsh)
+fi
+
 # --------------------------------------------------------------------- prompt
 # Starship draws the prompt using the layout in ~/.config/starship.toml.
 # The env_var module prints STARSHIP_HOST; change it (or drop the export) if
@@ -67,6 +84,7 @@ alias ll='ls -lah'
 alias la='ls -A'
 alias l='ls -CF'
 alias grep='grep --color=auto'
+alias c='clear'
 alias ip='ip --color=auto'
 alias ..='cd ..'
 alias ...='cd ../..'
@@ -91,3 +109,10 @@ function y() {
     fi
     rm -f -- "$tmp"
 }
+
+# --------------------------------------------------------------------- plugins
+# Debian packages: source when present. Syntax highlighting must stay last.
+[[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]] &&
+    source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+[[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]] &&
+    source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh

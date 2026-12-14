@@ -338,6 +338,13 @@ y ~/Pictures      # start somewhere else
 The wrapper lives in `~/.zshrc` and uses yazi's `--cwd-file`. Yazi's own
 settings are in `~/.config/yazi/yazi.toml`; `show_hidden` is enabled there.
 
+zsh loads three plugins from Debian packages (no zinit, no downloads): `fzf`,
+`zsh-autosuggestions` and `zsh-syntax-highlighting`. Each one is sourced only
+when its file exists, so `.zshrc` still works on a machine without them.
+Key bindings: Ctrl+R searches history, Ctrl+T picks a file, Alt+C jumps to a
+directory, and `**` followed by Tab expands paths recursively. Ctrl+Left/Right
+move by word, Home/End move to the line edges.
+
 `$EDITOR` and `$VISUAL` default to vim (the Debian `vim` package is installed,
 so `vi` is full vim too). `i3rc` and `m3rc` open the i3 and theme configs in it.
 Set `EDITOR` in `~/.zshrc` (or an earlier profile) to override it.

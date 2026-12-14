@@ -40,7 +40,7 @@ BASE_PKGS=(
   dolphin kio-extras ark kde-cli-tools qt5ct qt6ct
   xdg-utils xdg-desktop-portal-gtk qt6-wayland
   fastfetch lm-sensors libgtk-3-bin
-  zsh starship
+  zsh starship fzf zsh-autosuggestions zsh-syntax-highlighting
 )
 
 # Fonts available in Debian. The Nerd Fonts are vendored in ./fonts.
