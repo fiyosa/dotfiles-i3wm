@@ -239,8 +239,34 @@ polybar reads `~/.config/polybar/config.ini`. Its colours live in
 change, then reloads the bar with `polybar-msg cmd restart`.
 **Nothing has to be compiled:** to change the look, edit `config.ini` (layout,
 modules, fonts) or the colour template, run `m3wal`, and the bar comes back with
-the new style. Modules: i3 workspaces, clock, volume, network, battery, tray and
-the rofi launcher.
+the new style.
+
+The layout mirrors the reference Eww bar: a floating rounded card with a thin
+outline, Debian logo on the left, workspace numbers next to it, the focused
+window title in the middle, and icon modules on the right. Left to right:
+
+| Module | Shows | Clicks |
+| --- | --- | --- |
+| `logo` | Debian glyph | left: rofi launcher; right: power menu |
+| `i3` | workspace numbers (focused = filled label) + i3 mode | — |
+| `xwindow` | title of the focused window | — |
+| `tray` | system tray | — |
+| `network` | Wi-Fi glyph (warning glyph when offline) | left: network settings |
+| `battery` | bolt / battery glyph + percentage | — |
+| `notification` | bell + count of notifications on screen | left: close all; right: reopen last |
+| `media` | play/pause glyph when a player is active | left: play/pause; right: next track |
+| `pulseaudio` | volume glyph + percentage | right: pavucontrol, else mute toggle; scroll: volume |
+| `date` | clock glyph + `HH:MM` | — |
+| `menu` | power glyph | left: power menu |
+
+The icons are Nerd Font glyphs from the vendored `JetBrainsMono Nerd Font`, so
+there are no image files to theme. `notification` and `media` stay empty when
+dunst or a player is not running.
+
+Geometry lives in `[bar/main]`: `height = 28`, `offset-y = 8`, `border-size = 1`,
+so the bar occupies the top 38 px. `gaps top` in `~/.config/i3/config` is `41`
+for that reason — change both together, or windows will either touch the bar or
+leave a gap.
 
 The bar is started by `~/.config/i3/autostart.sh` (and restarted with
 `polybar-msg cmd restart`). There is deliberately no `bar { }` block in the i3
