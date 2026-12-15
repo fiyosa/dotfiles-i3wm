@@ -128,8 +128,10 @@ What `install.sh` does:
 2. Builds and installs i3lock-color 2.13.c.5 from `vendor/`. The stock `i3lock`
    package stays installed as a fallback: `/usr/local/bin/i3lock` comes first
    in `$PATH`, so i3lock-color is the one that runs. It also writes a plain
-   Debian PAM stack to `/etc/pam.d/i3lock`. A failed build never stops the
-   install: it warns and carries on.
+   Debian PAM stack to `/etc/pam.d/i3lock` — that step runs even with
+   `--skip-build` (when `/usr/local/bin/i3lock` already exists), because the
+   upstream build installs a PAM file that can reject the right password. A
+   failed build never stops the install: it warns and carries on.
 3. Installs the Tela icon theme and the fonts from `fonts/`.
 4. Deploys `.config`, `.local`, `.zshrc`, `.Xresources`, `.xprofile` and
    `.xsessionrc`. Replaced files are backed up to `~/.dotfiles-backup/<time>/`.
@@ -453,6 +455,10 @@ Debian stack, not upstream's `auth include login`:
 ```sh
 cat /etc/pam.d/i3lock
 ```
+
+The upstream file is installed by `make install`, so this can happen even when
+the build itself succeeded. `./install.sh --skip-apt --skip-build --skip-shell
+--skip-theme` rewrites it and is safe to run any time. Manually:
 
 ```sh
 sudo tee /etc/pam.d/i3lock >/dev/null <<'EOF'

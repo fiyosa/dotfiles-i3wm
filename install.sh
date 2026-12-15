@@ -251,23 +251,32 @@ build_i3lock_color() {
 
   [ "$(command -v i3lock)" = "/usr/local/bin/i3lock" ] ||
     warn "another i3lock shadows /usr/local/bin/i3lock (check \$PATH)"
+}
 
-  # Upstream ships a PAM file written for Arch/Gentoo: 'auth include login'
-  # drags the tty checks from /etc/pam.d/login (pam_securetty, pam_nologin,
-  # pam_access) into the screen locker, which can reject the right password.
-  # Write the plain Debian stack instead: only the user password is checked.
-  log "writing the PAM stack for i3lock (/etc/pam.d/i3lock)"
+# Upstream ships a PAM file written for Arch/Gentoo: 'auth include login' drags
+# the tty checks from /etc/pam.d/login (pam_securetty, pam_nologin, pam_access)
+# into the screen locker, which can reject the right password. Write the plain
+# Debian stack instead: only the user password is checked.
+#
+# This lives outside build_i3lock_color() on purpose: 'make install' puts the
+# upstream file in place, so a --skip-build run (binary already present) or a
+# build that dies after 'make install' must still repair it.
+write_i3lock_pam() {
   if [ "$DRY_RUN" -eq 1 ]; then
     printf '+ sudo tee /etc/pam.d/i3lock <<< "auth include common-auth"\n'
-  else
-    sudo tee /etc/pam.d/i3lock >/dev/null <<'PAM'
+    return 0
+  fi
+
+  [ -x /usr/local/bin/i3lock ] || return 0
+
+  log "writing the PAM stack for i3lock (/etc/pam.d/i3lock)"
+  sudo tee /etc/pam.d/i3lock >/dev/null <<'PAM'
 #%PAM-1.0
 # Installed by dotfiles-i3wm: password check for the i3lock-color lock screen.
 auth       include      common-auth
 account    include      common-account
 session    include      common-session
 PAM
-  fi
 }
 
 # --------------------------------------------------------------- icons/fonts
@@ -415,6 +424,14 @@ summary() {
   if ((${#FAILED_PKGS[@]})); then
     warn "packages that failed to install: ${FAILED_PKGS[*]}"
   fi
+  if [ ! -r /etc/pam.d/i3lock ]; then
+    warn "/etc/pam.d/i3lock is missing; the lock screen cannot check your password"
+    warn "fix with: ./install.sh --skip-apt --skip-build --skip-shell --skip-theme"
+  elif grep -Eq '^[[:space:]]*auth[[:space:]]+include[[:space:]]+login' /etc/pam.d/i3lock; then
+    warn "/etc/pam.d/i3lock still includes the 'login' stack (upstream file)"
+    warn "the lock screen may reject the right password; fix with:"
+    warn "  printf 'auth include common-auth\\n' | sudo tee /etc/pam.d/i3lock"
+  fi
   cat <<EOF
 
 Backup of replaced files : $BACKUP_DIR
@@ -439,6 +456,9 @@ main() {
   if [ "$DO_BUILD" -eq 1 ]; then
     build_i3lock_color
   fi
+  # Repairs /etc/pam.d/i3lock even when the build is skipped, because
+  # 'make install' is what puts the upstream (login) stack there.
+  write_i3lock_pam
   install_yazi
   install_tela
   install_vendored_fonts
