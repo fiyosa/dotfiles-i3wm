@@ -391,6 +391,19 @@ set_shell() {
   run sudo chsh -s "$zsh_path" "$(id -un)"
 }
 
+# IBus is started for every X session by /etc/X11/Xsession.d/70im-config_launch
+# (it comes with the XFCE live image, not with this setup). Its tray icon hosts
+# a tooltip that can get stuck on top of the override-redirect polybar, so hide
+# the icon: IBus keeps working, only the icon and its tooltip are gone.
+configure_ibus() {
+  command -v gsettings >/dev/null 2>&1 || return 0
+  gsettings list-schemas 2>/dev/null | grep -qx 'org.freedesktop.ibus.panel' ||
+    return 0
+  log "hiding the IBus tray icon"
+  run gsettings set org.freedesktop.ibus.panel show-icon-on-systray false ||
+    warn "could not disable the IBus tray icon; run ibus-setup manually"
+}
+
 # ---------------------------------------------------------------------- theme
 init_theme() {
   [ "$DO_THEME" -eq 1 ] || return 0
@@ -437,6 +450,13 @@ summary() {
     warn "Qt applications (Dolphin) will stay light; fix with:"
     warn "  m3wal ~/Pictures/Wallpapers/<image>"
   fi
+  if command -v gsettings >/dev/null 2>&1 &&
+     gsettings list-schemas 2>/dev/null | grep -qx 'org.freedesktop.ibus.panel'; then
+    if [ "$(gsettings get org.freedesktop.ibus.panel show-icon-on-systray 2>/dev/null)" != "false" ]; then
+      warn "the IBus tray icon is still enabled; its tooltip can stick on the bar"
+      warn "fix with: gsettings set org.freedesktop.ibus.panel show-icon-on-systray false"
+    fi
+  fi
   cat <<EOF
 
 Backup of replaced files : $BACKUP_DIR
@@ -471,6 +491,7 @@ main() {
   deploy_wallpapers
   set_defaults
   set_shell
+  configure_ibus
   init_theme
   summary
 }

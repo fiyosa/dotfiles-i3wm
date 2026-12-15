@@ -409,6 +409,21 @@ The bar is restarted by `~/.config/i3/autostart.sh` at login.
 m3wal ~/Pictures/Wallpapers/$(ls ~/Pictures/Wallpapers | head -n1)
 ```
 
+**A blue "EN" icon and an "English - English (US)" tooltip sit on the bar.**
+That is IBus, not polybar: the XFCE live image installs it and
+`/etc/X11/Xsession.d/70im-config_launch` starts it for every X session. Its
+tooltip has no close button and can get stuck above the bar (`override-redirect`
+keeps it out of i3's hands), and restarting polybar does not remove it. Hide the
+icon — IBus keeps working:
+
+```sh
+gsettings set org.freedesktop.ibus.panel show-icon-on-systray false
+ibus-daemon -rd                # clear an already stuck tooltip
+```
+
+`install.sh` applies the same setting. If you never type CJK, disable the input
+method entirely with `im-config -n none` and log in again.
+
 **Colors look wrong or files are missing.**
 Run `m3wal ~/Pictures/Wallpapers/<image>` in a terminal and read the warnings.
 ImageMagick (`magick`, or `convert` on ImageMagick 6) must be in `$PATH`, and
