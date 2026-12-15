@@ -265,6 +265,18 @@ installed and both palettes are generated). The base configurations are
 `.config/qt5ct/qt5ct.conf` and `.config/qt6ct/qt6ct.conf`; the palettes are
 written to `style-colors.conf` next to them by `m3wal`.
 
+KDE applications (Dolphin, Ark, ...) read `~/.config/kdeglobals`, which
+`m3wal` generates from `.config/m3-colors/templates/kde.colors.template`. The
+same template is installed as `~/.local/share/color-schemes/Material3Custom.colors`
+so the scheme can also be picked in KDE settings. `m3wal` runs
+`.config/m3-colors/hooks/qt.sh` after deploying; it rewrites
+`color_scheme_path` to an absolute path (Qt does not expand `~`, and a missing
+palette silently falls back to the light default) and sets the icon theme to
+`Tela-<mode>`.
+
+Qt reads the platform theme once at start-up, so log out and back in after the
+first install before judging the colours.
+
 ## Key bindings
 
 `$mod` is the Alt key. Press `$mod+Shift+h` for a generated list.
@@ -363,8 +375,11 @@ git commit -m "describe the change"
 ```
 
 `sync.sh` skips generated files (`current_wallpaper`, `current-rofi.jpg`,
-`last-session`, `style-colors.conf`, `colors.ini`) and warns if a file looks
-like it contains a credential.
+`last-session`, `style-colors.conf`, `colors.ini`, `~/.config/kdeglobals`) and
+warns if a file looks like it contains a credential. The qt5ct/qt6ct
+configurations are copied back in their portable form (palette path with `~`,
+`icon_theme=Tela`), because `hooks/qt.sh` makes them machine-specific at
+runtime.
 
 ## Troubleshooting
 
@@ -400,10 +415,20 @@ ImageMagick (`magick`, or `convert` on ImageMagick 6) must be in `$PATH`, and
 `~/.local/bin/m3-palette.awk` must be next to `m3wal`. The generated files are in
 `~/.cache/m3-colors`.
 
-**Qt applications are unthemed.**
-Make sure `QT_QPA_PLATFORMTHEME` is set in a graphical session
-(`echo $QT_QPA_PLATFORMTHEME`), then log out and back in. Qt 6.8 supports only
-one value; use `qt6ct` for Dolphin or `qt5ct` for Qt 5 applications.
+**Qt applications are unthemed (Dolphin is white).**
+Check the variables and the generated files:
+
+```sh
+echo "$QT_QPA_PLATFORMTHEME"                         # must be qt6ct
+ls -l ~/.config/qt6ct/style-colors.conf \
+      ~/.local/share/color-schemes/Material3Custom.colors
+grep color_scheme_path ~/.config/qt6ct/qt6ct.conf      # must be absolute
+```
+
+Log out and back in after the first install: Qt reads the platform theme only
+at start-up. Then re-run `m3wal ~/Pictures/Wallpapers/<image>` to regenerate
+the palettes. Qt 6.8 accepts a single value; use `qt6ct` for Dolphin or
+`qt5ct` for Qt 5 applications.
 
 **Icons are missing after changing the theme.**
 Install Tela (rerun `./install.sh --skip-apt --skip-theme`) or refresh the

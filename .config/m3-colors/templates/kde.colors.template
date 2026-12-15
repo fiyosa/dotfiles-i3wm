@@ -5,6 +5,10 @@ shadeSortColumn=true
 
 [KDE]
 contrast=4
+# Fusion is installed on Debian (unlike Breeze); Dolphin would otherwise ask
+# for a widget style that does not exist. Harmless when this file is read as a
+# plain colour scheme.
+widgetStyle=Fusion
 
 [ColorEffects:Disabled]
 Color={{m3surface_rgb}}
@@ -100,3 +104,9 @@ activeBackground={{m3surface_rgb}}
 activeForeground={{m3onSurface_rgb}}
 inactiveBackground={{m3surfaceContainerLow_rgb}}
 inactiveForeground={{m3onSurfaceVariant_rgb}}
+
+# Used when this file is deployed as ~/.config/kdeglobals (KDE/Qt apps such as
+# Dolphin read the icon theme from there). Ignored when it is read as a colour
+# scheme.
+[Icons]
+Theme=Tela-{{mode}}

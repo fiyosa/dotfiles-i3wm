@@ -432,6 +432,11 @@ summary() {
     warn "the lock screen may reject the right password; fix with:"
     warn "  printf 'auth include common-auth\\n' | sudo tee /etc/pam.d/i3lock"
   fi
+  if [ "$DO_THEME" -eq 1 ] && [ ! -r "$HOME/.config/qt6ct/style-colors.conf" ]; then
+    warn "the Qt palette ~/.config/qt6ct/style-colors.conf is missing"
+    warn "Qt applications (Dolphin) will stay light; fix with:"
+    warn "  m3wal ~/Pictures/Wallpapers/<image>"
+  fi
   cat <<EOF
 
 Backup of replaced files : $BACKUP_DIR
