@@ -421,7 +421,7 @@ pkill picom; sleep 0.5; picom &
 
 **Window borders are square, jagged, or the focus ring is hard to see.**
 i3 draws its own 3px border; the rounded corners come from picom
-(`corner-radius = 8`) and are only applied to the outer frame. The focus ring
+(`corner-radius = 6`) and are only applied to the outer frame. The focus ring
 is a static cyan (`#4DD0E1`, `$border_focus` in `~/.config/i3/config`) and the
 unfocused border a dark grey (`#3C4043`) — both are deliberately independent
 of the wallpaper palette.
@@ -429,8 +429,13 @@ of the wallpaper palette.
 `detect-rounded-corners` is off because letting picom guess the shape makes the
 frame corners look rough on xrender. After changing `~/.config/picom/picom.conf`
 restart picom (command above), then `i3-msg reload` for the border colours. If
-the corners still look thin, lower `corner-radius` to 6 rather than raising it.
+the corners still look thin, lower `corner-radius` to 4 rather than raising it.
 Do not enable shadows, blur, fading, or animations on `llvmpipe`.
+
+`smart_borders` is intentionally absent from `~/.config/i3/config`: the
+directive has no `off` token (only `on`, `no_gaps`, `yes`, `true`), and i3's
+default already keeps borders visible. Writing `smart_borders off` makes i3
+reject the whole config and fall back to its built-in defaults at login.
 
 
 XFCE starts `xfce4-notifyd`; i3 starts `dunst`. They are separate sessions, so
