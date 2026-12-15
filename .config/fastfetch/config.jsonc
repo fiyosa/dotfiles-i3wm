@@ -24,8 +24,20 @@
       "key": "OS"
     },
     {
+      "type": "host",
+      "key": "Host"
+    },
+    {
       "type": "kernel",
       "key": "Kernel"
+    },
+    {
+      "type": "uptime",
+      "key": "Uptime"
+    },
+    {
+      "type": "packages",
+      "key": "Packages"
     },
     {
       "type": "shell",
@@ -40,8 +52,48 @@
       "key": "Terminal"
     },
     {
-      "type": "uptime",
-      "key": "Uptime"
+      "type": "terminalfont",
+      "key": "Terminal Font"
+    },
+    {
+      "type": "cpu",
+      "key": "CPU"
+    },
+    {
+      "type": "gpu",
+      "key": "GPU"
+    },
+    {
+      "type": "memory",
+      "key": "Memory"
+    },
+    {
+      "type": "swap",
+      "key": "Swap"
+    },
+    {
+      "type": "disk",
+      "key": "Disk (/)"
+    },
+    {
+      "type": "display",
+      "key": "Display"
+    },
+    {
+      "type": "monitor",
+      "key": "Monitor"
+    },
+    {
+      "type": "localip",
+      "key": "Local IP"
+    },
+    {
+      "type": "locale",
+      "key": "Locale"
+    },
+    {
+      "type": "datetime",
+      "key": "Time"
     },
     {
       "type": "colors",
