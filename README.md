@@ -445,6 +445,21 @@ at start-up. Then re-run `m3wal ~/Pictures/Wallpapers/<image>` to regenerate
 the palettes. Qt 6.8 accepts a single value; use `qt6ct` for Dolphin or
 `qt5ct` for Qt 5 applications.
 
+Dolphin is a special case: KDE applications do not take their palette from
+qt6ct but from KColorScheme, which reads the scheme name from their own config.
+Without that name Dolphin silently falls back to Breeze Light, so all of the
+checks above can pass while the window stays white. `install.sh` writes the key
+for you; to verify or repair it:
+
+```sh
+kreadconfig6 --file dolphinrc --group UiSettings --key ColorScheme   # Material3Custom
+kwriteconfig6 --file dolphinrc --group UiSettings --key ColorScheme Material3Custom
+pkill dolphin; dolphin &        # the palette is read at start-up
+```
+
+Kate and Okular have the same mechanism with their own files (`katerc`,
+`okularrc`) and a `[UiSettings] ColorScheme=` key.
+
 **Icons are missing after changing the theme.**
 Install Tela (rerun `./install.sh --skip-apt --skip-theme`) or refresh the
 cache with `gtk-update-icon-cache -f -t ~/.local/share/icons/Tela`.

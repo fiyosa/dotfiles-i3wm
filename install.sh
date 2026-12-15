@@ -404,6 +404,50 @@ configure_ibus() {
     warn "could not disable the IBus tray icon; run ibus-setup manually"
 }
 
+# Dolphin (and Kate, Okular, ...) is a KDE application: it does not take its
+# palette from qt6ct, it asks KColorScheme for the scheme named in *its own*
+# config. Without that key it falls back to Breeze Light, even when kdeglobals
+# is dark and the qt6ct plugin is loaded and working. Naming the scheme in
+# ~/.config/dolphinrc is what makes the file manager dark outside Plasma.
+configure_dolphin() {
+  local rc="$HOME/.config/dolphinrc" scheme=Material3Custom
+  log "pointing Dolphin at the $scheme colour scheme"
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    run kwriteconfig6 --file dolphinrc --group UiSettings --key ColorScheme "$scheme" ||
+      warn "could not write ~/.config/dolphinrc; Dolphin may stay light"
+    return 0
+  fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '+ set ColorScheme=%s in [UiSettings] of %s\n' "$scheme" "$rc"
+    return 0
+  fi
+  mkdir -p "${rc%/*}" 2>/dev/null || true
+  [ -f "$rc" ] || : >"$rc"
+  # kwriteconfig6 belongs to libkf6config-bin, which is not guaranteed to be
+  # installed, so fall back to editing the file in place.
+  awk -v value="$scheme" '
+    /^\[/ {
+      if (group && !key) { print "ColorScheme=" value; done = 1 }
+      group = ($0 == "[UiSettings]")
+      key = 0
+      print
+      next
+    }
+    group && /^ColorScheme=/ { print "ColorScheme=" value; key = 1; done = 1; next }
+    { print }
+    END {
+      if (!done) {
+        if (group) print "ColorScheme=" value
+        else { print ""; print "[UiSettings]"; print "ColorScheme=" value }
+      }
+    }
+  ' "$rc" >"$rc.tmp" && mv "$rc.tmp" "$rc" ||
+    {
+      rm -f "$rc.tmp"
+      warn "could not write $rc; Dolphin may stay light"
+    }
+}
+
 # ---------------------------------------------------------------------- theme
 init_theme() {
   [ "$DO_THEME" -eq 1 ] || return 0
@@ -457,6 +501,12 @@ summary() {
       warn "fix with: gsettings set org.freedesktop.ibus.panel show-icon-on-systray false"
     fi
   fi
+  if command -v dolphin >/dev/null 2>&1 && command -v kreadconfig6 >/dev/null 2>&1 &&
+     [ "$(kreadconfig6 --file dolphinrc --group UiSettings --key ColorScheme 2>/dev/null)" != "Material3Custom" ]; then
+    warn "Dolphin has no colour scheme in ~/.config/dolphinrc, so it falls back"
+    warn "to Breeze Light; fix with:"
+    warn "  ./install.sh --skip-apt --skip-build --skip-shell --skip-theme"
+  fi
   cat <<EOF
 
 Backup of replaced files : $BACKUP_DIR
@@ -493,6 +543,7 @@ main() {
   set_shell
   configure_ibus
   init_theme
+  configure_dolphin
   summary
 }
 

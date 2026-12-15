@@ -19,3 +19,12 @@ for conf in "$HOME/.config/qt5ct/qt5ct.conf" "$HOME/.config/qt6ct/qt6ct.conf"; d
         -e "s|^icon_theme=.*|icon_theme=Tela-$mode|" \
         "$conf"
 done
+
+# Dolphin and the other KDE applications ignore the qt6ct palette: they ask
+# KColorScheme for the scheme named in their own config and fall back to
+# Breeze Light when that key is missing. Dolphin rewrites ~/.config/dolphinrc
+# on exit, so re-assert the name after every wallpaper change.
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file dolphinrc --group UiSettings --key ColorScheme \
+        Material3Custom 2>/dev/null || true
+fi
